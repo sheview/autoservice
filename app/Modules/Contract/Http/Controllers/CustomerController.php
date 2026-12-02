@@ -45,6 +45,7 @@ class CustomerController extends Controller
                 'create' => $user->can('create', Customer::class),
                 'update' => $user->can('customers.update'),
                 'delete' => $user->can('customers.delete'),
+                'import' => CustomerImportController::allowed($user),
                 'viewContracts' => $user->can('contracts.view'),
             ],
         ]);

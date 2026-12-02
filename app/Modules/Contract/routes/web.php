@@ -7,11 +7,16 @@ use App\Modules\Contract\Http\Controllers\ContractImportController;
 use App\Modules\Contract\Http\Controllers\ContractMemberController;
 use App\Modules\Contract\Http\Controllers\CustomerAttachmentController;
 use App\Modules\Contract\Http\Controllers\CustomerController;
+use App\Modules\Contract\Http\Controllers\CustomerImportController;
 use App\Modules\Contract\Http\Controllers\CustomerSiteController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'module:contract'])->name('contract.')->group(function () {
+    // Before the resource, so "export" / "import" are not taken as a customer id.
     Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
+    Route::get('customers/import', [CustomerImportController::class, 'create'])->name('customers.import');
+    Route::post('customers/import', [CustomerImportController::class, 'store'])->name('customers.import.store');
+    Route::get('customers/import/template', [CustomerImportController::class, 'template'])->name('customers.import.template');
     Route::resource('customers', CustomerController::class)->except(['show']);
     Route::post('customers/{customer}/attachments', [CustomerAttachmentController::class, 'store'])->name('customers.attachments.store');
     Route::get('customers/{customer}/attachments/{attachment}', [CustomerAttachmentController::class, 'show'])

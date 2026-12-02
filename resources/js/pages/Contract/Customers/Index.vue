@@ -34,7 +34,7 @@ interface Filters {
 const props = defineProps<{
     customers: Paginated<CustomerRow>;
     filters: Filters;
-    can: { create: boolean; update: boolean; delete: boolean; viewContracts: boolean };
+    can: { create: boolean; update: boolean; delete: boolean; import: boolean; viewContracts: boolean };
 }>();
 
 const page = usePage<SharedData>();
@@ -77,6 +77,9 @@ const destroy = (customer: CustomerRow) => {
                 <div class="flex flex-wrap gap-2">
                     <Button variant="outline" as-child>
                         <a :href="exportUrl">{{ t('customers.export') }}</a>
+                    </Button>
+                    <Button v-if="can.import" variant="outline" as-child>
+                        <Link :href="route('contract.customers.import')">{{ t('customers.import') }}</Link>
                     </Button>
                     <Button v-if="can.create" as-child>
                         <Link :href="route('contract.customers.create')">{{ t('customers.create') }}</Link>
