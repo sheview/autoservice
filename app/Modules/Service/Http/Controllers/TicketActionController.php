@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\CrossTenant\ForwardedTickets;
 use App\Modules\Platform\Support\Money;
@@ -30,16 +31,20 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class TicketActionController extends Controller
 {
-    public function assign(Request $request, Ticket $ticket, AssignTicket $assignTicket): RedirectResponse
+    public function assign(Request $request, Ticket $ticket, AssignTicket $assignTicket, RolesWithPermission $roles): RedirectResponse
     {
         Gate::authorize('assign', $ticket);
 
+        // A person, or else a role that may work on tickets (everyone with it sees the job).
         $validated = $request->validate(
-            ['assignee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')]],
-            attributes: ['assignee_id' => __('service.fields.assignee_id')],
+            [
+                'assignee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')],
+                'assignee_role' => ['nullable', 'string', Rule::in(array_column($roles->handle(TicketController::ASSIGNABLE_PERMISSION), 'name'))],
+            ],
+            attributes: ['assignee_id' => __('service.fields.assignee_id'), 'assignee_role' => __('service.fields.assignee_role')],
         );
 
-        $assignTicket->handle($ticket, $validated['assignee_id'] ?? null, $request->user());
+        $assignTicket->handle($ticket, $validated['assignee_id'] ?? null, $request->user(), $validated['assignee_role'] ?? null);
 
         return back()->with('success', __('service.tickets.assigned'));
     }

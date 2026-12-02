@@ -1,7 +1,15 @@
 <script lang="ts">
 // What one requested / purchased item is for (App\Modules\Platform\Support\ItemPurpose).
 // Types, not interfaces: a form's data (useForm) can hold them.
-export type ItemPurposeTicket = { id: number; ulid: string; ticket_no: string; title: string; customer_id: number | null };
+export type ItemPurposeTicket = {
+    id: number;
+    ulid: string;
+    ticket_no: string;
+    title: string;
+    customer_id: number | null;
+    // The customer pays for parts on this job and has not approved a change yet.
+    needs_parts_approval?: boolean;
+};
 export type ItemPurposeValue = {
     purpose: string;
     purpose_other: string;

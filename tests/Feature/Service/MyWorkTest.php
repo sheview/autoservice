@@ -163,3 +163,35 @@ it('falls back to the user\'s own work for a view they may not open', function (
         ->where('view', 'mine')
         ->where('views', fn ($views) => ! collect($views)->contains('pm')));
 });
+
+it('lists the approved requests still to hand out for whoever hands things out, on the day they are needed', function () {
+    $purchasing = userWithRole('purchasing');
+    $admin = userWithRole('admin_company');
+    $cables = createAsset(createAssetCategory(['name' => 'Cable']), ['name' => 'LAN cable', 'quantity' => 10, 'unit' => 'เส้น', 'status' => 'spare']);
+    $this->actingAs($this->helpdesk)->post('/checkout-requests', [
+        'work_orders' => [workOrderFile()], 'borrower_user_id' => $this->tech->id, 'purpose' => 'Site', 'needed_by' => '2026-06-08', 'submit' => true,
+        'items' => [['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'asset', 'asset_id' => $cables->id, 'qty' => 3, 'checkout_type' => 'issue']],
+    ])->assertSessionHasNoErrors();
+    $request = CheckoutRequest::sole();
+    $key = "hand-out-{$request->id}";
+
+    // Waiting for approval: not yet theirs.
+    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+
+    $this->actingAs($admin)->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
+    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => ($item = collect($todo)->firstWhere('key', $key)) !== null
+            && $item['kind'] === 'hand_out' && $item['date'] === '2026-06-08' && $item['overdue'] === true
+            && str_contains($item['notes'], 'LAN cable × 3')));
+
+    // Someone who does not hand things out does not get it.
+    $this->actingAs($this->other)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+
+    // Handed out in full: gone.
+    $item = $request->items()->sole();
+    $this->actingAs($purchasing)->post("/checkout-items/{$item->id}/fulfill", ['qty' => 3])->assertSessionHasNoErrors();
+    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+});

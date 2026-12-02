@@ -27,6 +27,7 @@ interface ContractForm {
     notify_days_before: number;
     notes: string | null;
     require_signature?: boolean | null;
+    parts_included?: boolean;
     slas: Record<string, SlaInput> | unknown[];
 }
 
@@ -65,6 +66,7 @@ const form = useForm({
     notify_days_before: props.contract?.notify_days_before ?? 60,
     notes: props.contract?.notes ?? '',
     require_signature: (props.contract?.require_signature ?? null) as boolean | null,
+    parts_included: props.contract?.parts_included ?? true,
     slas: Object.fromEntries(
         props.priorities.map((p) => [
             p,
@@ -238,6 +240,14 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                         <option :value="false">{{ t('contracts.require_signature_no') }}</option>
                     </select>
                 </div>
+
+                <label class="flex items-start gap-2 text-sm">
+                    <input v-model="form.parts_included" type="checkbox" class="mt-0.5 size-4" />
+                    <span>
+                        {{ t('contracts.parts_included') }}
+                        <span class="block text-xs text-muted-foreground">{{ t('contracts.parts_included_hint') }}</span>
+                    </span>
+                </label>
 
                 <div class="grid content-start gap-2">
                     <Label for="notes">{{ t('contracts.notes') }}</Label>

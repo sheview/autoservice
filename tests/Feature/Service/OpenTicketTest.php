@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Contract\Models\CustomerSite;
 use App\Modules\Identity\Models\User;
 use App\Modules\Service\Models\Holiday;
 use App\Modules\Service\Models\Ticket;
@@ -66,13 +67,33 @@ it('skips the company holidays when working out due times', function () {
     expect(Ticket::first()->resolve_due_at->format('Y-m-d H:i'))->toBe('2026-06-16 11:00');
 });
 
-it('opens an out-of-contract ticket without SLA', function () {
-    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['contract_id' => null]))->assertSessionHasNoErrors();
+it('makes staff give the customer and the contract: from the list, or typed when none covers the job', function () {
+    // a covering contract exists: it must be picked
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['contract_id' => null, 'contract_ref' => 'MA-OLD']))
+        ->assertSessionHasErrors(['contract_id' => __('service.tickets.contract_required')]);
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['customer_id' => null, 'asset_id' => null, 'contract_id' => null]))
+        ->assertSessionHasErrors('customer_id');
+
+    // none covers this device: typed by hand, kept on the ticket, no SLA
+    $uncovered = createAsset(createAssetCategory(), ['customer_id' => $this->customer->id]);
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => $uncovered->id, 'contract_id' => null]))
+        ->assertSessionHasErrors(['contract_ref' => __('service.tickets.contract_ref_required')]);
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => $uncovered->id, 'contract_id' => null, 'contract_ref' => 'สัญญาเช่า 2569/12']))
+        ->assertSessionHasNoErrors();
 
     $ticket = Ticket::first();
     expect($ticket->contract_id)->toBeNull()
+        ->and($ticket->contract_ref)->toBe('สัญญาเช่า 2569/12')
         ->and($ticket->response_due_at)->toBeNull()
         ->and($ticket->resolve_due_at)->toBeNull();
+    $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ulid}")
+        ->assertInertia(fn (Assert $page) => $page->where('ticket.contract', null)->where('ticket.contract_ref', 'สัญญาเช่า 2569/12'));
+
+    // a typed contract next to one of the system is dropped
+    $ticket->update(['status' => Ticket::STATUS_CLOSED]);
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['contract_ref' => 'ignored']))->assertSessionHasNoErrors();
+    expect(Ticket::latest('id')->first()->contract_ref)->toBeNull();
+    Ticket::query()->update(['status' => Ticket::STATUS_CLOSED]);
 
     // no SLA for the chosen priority either
     $ticket->update(['status' => Ticket::STATUS_CLOSED]); // a device has one ticket at a time
@@ -141,6 +162,11 @@ it('fills the form from an asset and offers its covering contracts', function ()
     $this->actingAs($this->helpdesk)->get("/tickets/create?customer_id={$this->customer->id}&asset_search={$this->asset->asset_code}")
         ->assertInertia(fn (Assert $page) => $page->where('assetOptions.0.id', $this->asset->id)->where('assetOptions.0.photo', null));
 
+    // the customer's sites, offered as where a device not in the system is
+    CustomerSite::create(['customer_id' => $this->customer->id, 'name' => 'สำนักงานใหญ่']);
+    $this->actingAs($this->helpdesk)->get("/tickets/create?customer_id={$this->customer->id}")
+        ->assertInertia(fn (Assert $page) => $page->where('sites', ['สำนักงานใหญ่']));
+
     // with its photo, small, as in the issue/loan item picker
     $this->asset->addMedia(UploadedFile::fake()->image('front.jpg'))->withCustomProperties(['slot' => 0])->toMediaCollection('photos');
     $this->actingAs($this->helpdesk)->get("/tickets/create?customer_id={$this->customer->id}&asset_search={$this->asset->asset_code}")
@@ -177,8 +203,8 @@ it('opens no second ticket for a device until the old one is closed or cancelled
 
     // Another device, or a job typed in without an asset, is not held up.
     $other = createAsset(createAssetCategory(), ['customer_id' => $this->customer->id]);
-    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => $other->id, 'contract_id' => null]))->assertSessionHasNoErrors();
-    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => null, 'contract_id' => null, 'device_name' => 'PC', 'device_brand' => 'Dell', 'device_model' => 'OptiPlex', 'device_serial' => 'SN1']))->assertSessionHasNoErrors();
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => $other->id, 'contract_id' => null, 'contract_ref' => 'MA-X']))->assertSessionHasNoErrors();
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['asset_id' => null, 'device_name' => 'PC', 'device_brand' => 'Dell', 'device_model' => 'OptiPlex', 'device_serial' => 'SN1']))->assertSessionHasNoErrors();
 
     // Closed (or cancelled): a new ticket for the device opens.
     foreach ([Ticket::STATUS_CLOSED, Ticket::STATUS_CANCELLED] as $status) {

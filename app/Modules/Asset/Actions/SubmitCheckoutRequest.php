@@ -6,6 +6,7 @@ use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Asset\Support\CheckoutRules;
 use App\Modules\Asset\Support\CheckoutStatus;
+use App\Modules\Asset\Support\PartsApprovalGate;
 use App\Modules\Asset\Support\RequestAlert;
 use App\Modules\Identity\Models\User;
 use App\Modules\Inventory\Actions\ApprovedPurchases;
@@ -34,6 +35,8 @@ class SubmitCheckoutRequest
         if ($request->status !== CheckoutRequest::STATUS_DRAFT) {
             throw ValidationException::withMessages(['request' => __('asset.requests.not_draft')]);
         }
+        // Parts for a job the customer pays for: only once the customer approved the change.
+        PartsApprovalGate::check($request->ticket_id, $request->items()->get(['item_type', 'ticket_id', 'purchase_request_id'])->toArray(), 'request');
 
         return DB::transaction(function () use ($request, $actor) {
             $request->update(['status' => CheckoutRequest::STATUS_PENDING, 'submitted_at' => now()]);

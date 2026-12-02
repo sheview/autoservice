@@ -16,10 +16,11 @@ class PartsForCheckout
 
     /**
      * @param  list<int>|null  $ids  these parts (deleted and inactive ones too); null = search
-     * @return array<int, array{id: int, code: string, name: string, part_number: string|null, brand: string|null, unit: string,
+     * @param  int|null  $categoryId  a search only in this category (asset categories are shared with parts)
+     * @return array<int, array{id: int, code: string, name: string, part_number: string|null, brand: string|null, unit: string, category_id: int|null,
      *     qty_on_hand: int, unit_cost: int|null, is_active: bool, track_serial: bool, photo: string|null}> keyed by id
      */
-    public function handle(?array $ids = null, string $search = ''): array
+    public function handle(?array $ids = null, string $search = '', ?int $categoryId = null): array
     {
         $query = $ids !== null
             ? Part::withTrashed()->whereKey($ids)
@@ -28,12 +29,13 @@ class PartsForCheckout
                     ->where('code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%")
                     ->orWhere('part_number', 'like', "%{$search}%")))
+                ->when($categoryId, fn ($q, $id) => $q->where('asset_category_id', $id))
                 ->orderBy('name')
                 ->limit(self::LIMIT);
         // The photo only for whoever may open it (the photo address checks the same).
         $photos = Gate::allows('viewAny', Part::class);
 
-        return $query->with('media')->get(['id', 'code', 'name', 'part_number', 'brand', 'unit', 'qty_on_hand', 'unit_cost', 'is_active', 'track_serial'])
+        return $query->with('media')->get(['id', 'code', 'name', 'part_number', 'brand', 'unit', 'qty_on_hand', 'unit_cost', 'is_active', 'track_serial', 'asset_category_id'])
             ->mapWithKeys(fn (Part $part) => [$part->id => [
                 'id' => $part->id,
                 'code' => $part->code,
@@ -41,6 +43,7 @@ class PartsForCheckout
                 'part_number' => $part->part_number,
                 'brand' => $part->brand,
                 'unit' => $part->unit,
+                'category_id' => $part->asset_category_id,
                 'qty_on_hand' => (int) $part->qty_on_hand,
                 'unit_cost' => $part->unit_cost,
                 'is_active' => (bool) $part->is_active,

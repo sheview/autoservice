@@ -2,6 +2,7 @@
 
 namespace App\Modules\Service\Actions;
 
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Actions\SendAlert;
 use App\Modules\Platform\Support\Modules;
@@ -67,6 +68,12 @@ class MoveTicket
             }
 
             $ticket->status = TicketWorkflow::ACTIONS[$action]['to'];
+            // A job given to a role is taken by whoever of it starts the work.
+            if ($action === 'start' && $ticket->assignee_id === null && $ticket->assignee_role !== null
+                && in_array($ticket->assignee_role, app(RolesWithPermission::class)->of($actor), true)) {
+                $ticket->assignee_id = $actor->id;
+                $ticket->assignee_role = null;
+            }
 
             match ($action) {
                 'start' => $ticket->responded_at ??= $now,

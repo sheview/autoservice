@@ -53,6 +53,7 @@ class ContractRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:5000'],
             // null = as the customer says
             'require_signature' => ['nullable', 'boolean'],
+            'parts_included' => ['boolean'],
             'slas' => ['array:'.implode(',', Contract::PRIORITIES)],
             // Files attached when saving: Word, Excel, PDF or a scanned page.
             ...Attachments::rules(images: true),

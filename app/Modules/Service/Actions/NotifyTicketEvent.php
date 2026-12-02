@@ -31,7 +31,11 @@ class NotifyTicketEvent
     public function handle(Ticket $ticket, string $event, ?User $actor = null): void
     {
         $ids = match ($event) {
-            'assigned' => [$ticket->assignee_id],
+            // A person, or everyone with the role the job was given to.
+            'assigned' => $ticket->assignee_id !== null || $ticket->assignee_role === null
+                ? [$ticket->assignee_id]
+                : $this->usersWithPermission->handle('tickets.update')
+                    ->filter(fn (User $user) => $user->hasRole($ticket->assignee_role))->modelKeys(),
             'opened' => $this->staffWith($ticket, 'tickets.assign'),
             'resolved' => $this->customerReporter($ticket) ?? $this->staffWith($ticket, 'tickets.approve'),
             'response_breached', 'resolve_breached' => [$ticket->assignee_id, ...$this->staffWith($ticket, 'tickets.assign')],

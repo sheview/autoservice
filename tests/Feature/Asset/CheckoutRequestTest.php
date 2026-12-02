@@ -600,3 +600,50 @@ it('takes only a PDF or a photo as the job sheet, five at most', function () {
     ($this->send)([$loan], ['work_orders' => array_map(fn () => workOrderFile(), range(1, 6))])->assertSessionHasErrors('work_orders');
     expect(CheckoutRequest::count())->toBe(0);
 });
+
+it('finds items by category, and opens from a ticket with what the form fills in from it', function () {
+    $byCategory = $this->actingAs($this->desk)->getJson("/checkout-requests/items?category={$this->notebook->category_id}")->assertOk();
+    expect(collect($byCategory->json('assets'))->pluck('asset_id')->all())->toBe([$this->notebook->id])
+        ->and($byCategory->json('assets.0.category'))->toBe('Notebook')
+        ->and($byCategory->json('parts'))->toBe([]);
+
+    $this->ticket->forceFill(['device_serial' => 'SN-OLD-1', 'device_serial_unknown' => false, 'assignee_id' => $this->desk->id])->save();
+    $this->actingAs($this->desk)->get("/checkout-requests/create?ticket={$this->ticket->id}")
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('categories', fn ($categories) => collect($categories)->pluck('name')->all() === ['Cable', 'Notebook'])
+            ->where('ticket.device_serial', 'SN-OLD-1')
+            ->where('ticket.assignee_id', $this->desk->id)
+            ->where('ticket.customer_id', $this->ticket->customer_id));
+});
+
+it('sends parts for a job the customer pays for only once the customer approved the change', function () {
+    $customer = createCustomer(['name' => 'Pay Co.']);
+    // Outside any contract: the customer pays for parts.
+    $outside = openTicket($this->desk, ['title' => 'No contract', 'customer_id' => $customer->id, 'contract_ref' => 'Paper 1'], partsApproved: false);
+
+    $this->actingAs($this->desk)->get("/checkout-requests/create?ticket={$outside->id}")
+        ->assertInertia(fn (Assert $page) => $page->where('ticket.needs_parts_approval', true));
+
+    ($this->send)([($this->part)(1)], ['ticket_id' => $outside->id])->assertSessionHasErrors('items');
+    // A unit lent for the job, or a draft, is not held up.
+    ($this->send)([($this->asset)($this->cables)], ['ticket_id' => $outside->id])->assertSessionHasNoErrors();
+    ($this->send)([($this->part)(1)], ['ticket_id' => $outside->id, 'submit' => false])->assertSessionHasNoErrors();
+    $draft = CheckoutRequest::latest('id')->first();
+    $this->actingAs($this->desk)->post("/checkout-requests/{$draft->ulid}/submit")->assertSessionHasErrors('request');
+    expect($draft->fresh()->status)->toBe(CheckoutRequest::STATUS_DRAFT);
+
+    // The customer signs: the draft goes.
+    approvePartsChange($outside);
+    $this->actingAs($this->desk)->post("/checkout-requests/{$draft->ulid}/submit")->assertSessionHasNoErrors();
+    expect($draft->fresh()->status)->not->toBe(CheckoutRequest::STATUS_DRAFT);
+
+    // Under a contract that pays for parts: no approval needed; one that does not: needed.
+    $asset = createAsset(createAssetCategory(), ['customer_id' => $customer->id]);
+    $covered = createContract($customer);
+    $covered->contractAssets()->create(['asset_id' => $asset->id]);
+    $inContract = openTicket($this->desk, ['customer_id' => $customer->id, 'asset_id' => $asset->id, 'contract_id' => $covered->id], partsApproved: false);
+    ($this->send)([($this->part)(1)], ['ticket_id' => $inContract->id])->assertSessionHasNoErrors();
+
+    $covered->update(['parts_included' => false]);
+    ($this->send)([($this->part)(1)], ['ticket_id' => $inContract->id])->assertSessionHasErrors('items');
+});

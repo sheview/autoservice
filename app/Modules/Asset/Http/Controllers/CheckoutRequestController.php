@@ -19,6 +19,7 @@ use App\Modules\Asset\Actions\SearchCheckoutRequests;
 use App\Modules\Asset\Actions\SubmitCheckoutRequest;
 use App\Modules\Asset\Http\Requests\CheckoutRequestForm;
 use App\Modules\Asset\Models\Asset;
+use App\Modules\Asset\Models\AssetCategory;
 use App\Modules\Asset\Models\CheckoutFulfillment;
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
@@ -342,9 +343,11 @@ class CheckoutRequestController extends Controller
     {
         Gate::authorize('create', CheckoutRequest::class);
         $search = $request->string('q')->trim()->value();
+        // One category (shared by assets and parts): what is in it, searched or not.
+        $categoryId = $request->integer('category') ?: null;
         $inventory = $this->modules->enabled('inventory');
 
-        if ($search === '') {
+        if ($search === '' && $categoryId === null) {
             $frequent = collect(app(FrequentCheckoutItems::class)->handle());
             $assetIds = $frequent->where('item_type', CheckoutItem::TYPE_ASSET)->pluck('id')->all();
             $partIds = $frequent->where('item_type', CheckoutItem::TYPE_PART)->pluck('id')->all();
@@ -356,17 +359,25 @@ class CheckoutRequestController extends Controller
         } else {
             $assets = SearchAssets::askableBy(Asset::query(), $request->user())
                 ->whereIn('status', [Asset::STATUS_IN_USE, Asset::STATUS_SPARE])
-                ->where(fn ($q) => $q
+                ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                     ->where('asset_code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('serial_number', 'like', "%{$search}%")->orWhere('model', 'like', "%{$search}%"))
+                    ->orWhere('serial_number', 'like', "%{$search}%")->orWhere('model', 'like', "%{$search}%")))
+                ->when($categoryId, fn ($q, $id) => $q->where('category_id', $id))
                 ->orderBy('name')->limit(30)->with('media')->get();
-            $partRows = $inventory ? $parts->handle(null, $search) : [];
+            $partRows = $inventory ? $parts->handle(null, $search, $categoryId) : [];
         }
         $heldBy = $held->handle($assets->pluck('id')->all());
+        $categories = AssetCategory::withTrashed()->pluck('name', 'id');
 
         return response()->json([
-            'assets' => $assets->map(fn (Asset $asset) => $this->assetOption($asset, $heldBy[$asset->id] ?? 0))->values(),
-            'parts' => collect($partRows)->map(fn (array $part) => $this->partOption($part))->values(),
+            'assets' => $assets->map(fn (Asset $asset) => [
+                ...$this->assetOption($asset, $heldBy[$asset->id] ?? 0),
+                'category' => $categories[$asset->category_id] ?? null,
+            ])->values(),
+            'parts' => collect($partRows)->map(fn (array $part) => [
+                ...$this->partOption($part),
+                'category' => $categories[$part['category_id'] ?? 0] ?? null,
+            ])->values(),
         ]);
     }
 
@@ -524,6 +535,8 @@ class CheckoutRequestController extends Controller
                     ->map(fn (array $c) => ['id' => $c['id'], 'name' => $c['name']])->values()->all()
                 : [],
             'purposes' => ItemPurpose::ALL,
+            // To find items by category (asset categories are shared with parts).
+            'categories' => AssetCategory::orderBy('name')->get(['id', 'name']),
             'servicesEnabled' => $this->modules->enabled('service'),
             'partsEnabled' => $this->modules->enabled('inventory'),
             'maxItems' => CheckoutRequestForm::MAX_ITEMS,

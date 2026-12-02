@@ -222,3 +222,38 @@ it('needs the repair report before the job is done or closed', function () {
     $this->actingAs($this->tech)->post("/tickets/{$ticket->ulid}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
     expect($ticket->fresh()->status)->toBe('resolved');
 });
+
+it('gives a ticket to a role: everyone with it sees the job in their work, and whoever starts it takes it', function () {
+    $this->actingAs($this->helpdesk)->post("/tickets/{$this->ticket->ulid}/assign", ['assignee_role' => 'customer_it'])
+        ->assertSessionHasErrors('assignee_role');
+    $this->actingAs($this->helpdesk)->post("/tickets/{$this->ticket->ulid}/assign", ['assignee_role' => 'technician'])
+        ->assertSessionHasNoErrors();
+
+    $ticket = $this->ticket->fresh();
+    expect($ticket->only(['assignee_id', 'assignee_role', 'status']))
+        ->toBe(['assignee_id' => null, 'assignee_role' => 'technician', 'status' => Ticket::STATUS_ASSIGNED]);
+
+    // Both technicians (even of another branch) have it in their work, and may see it.
+    foreach ([$this->tech, $this->otherTech] as $tech) {
+        $this->actingAs($tech)->get('/my-work')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('todo', fn ($todo) => collect($todo)->contains('key', "ticket-{$ticket->id}")));
+        $this->actingAs($tech)->get('/tickets?assignee=me')->assertInertia(fn (Assert $page) => $page
+            ->where('tickets.data', fn ($rows) => collect($rows)->pluck('ticket_no')->contains($ticket->ticket_no)));
+        $this->actingAs($tech)->get("/tickets/{$ticket->ulid}")->assertOk();
+    }
+    $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('ticket.assignee', 'ทุกคนในบทบาท '.__('ช่างเทคนิค'))
+        ->where('assigneeRoles', fn ($roles) => collect($roles)->pluck('name')->contains('technician')
+            && ! collect($roles)->pluck('name')->contains('customer_it')));
+
+    // The one who starts takes the job; it leaves the other one's work.
+    $this->actingAs($this->otherTech);
+    moveTicket($ticket, 'start')->assertSessionHasNoErrors();
+    expect($ticket->fresh()->only(['assignee_id', 'assignee_role', 'status']))
+        ->toBe(['assignee_id' => $this->otherTech->id, 'assignee_role' => null, 'status' => Ticket::STATUS_IN_PROGRESS]);
+
+    $this->actingAs($this->tech)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', "ticket-{$ticket->id}")));
+    $this->actingAs($this->tech);
+    moveTicket($ticket, 'resolve')->assertForbidden();
+});

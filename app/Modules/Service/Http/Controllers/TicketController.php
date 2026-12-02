@@ -13,9 +13,11 @@ use App\Modules\Asset\Actions\IpOfAsset;
 use App\Modules\Contract\Actions\ContractLabels;
 use App\Modules\Contract\Actions\CoveringContracts;
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Contract\Actions\ListSites;
 use App\Modules\Document\Actions\AddAttachments;
 use App\Modules\Document\Support\Attachments;
 use App\Modules\Identity\Actions\ContactPeople;
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
@@ -70,12 +72,13 @@ class TicketController extends Controller
         $tickets = $search->handle($user, $filters)->paginate(20)->withQueryString();
         $customerNames = collect($this->customers(withTrashed: true))->pluck('name', 'id');
         $assigneeNames = $this->userNames->handle($tickets->pluck('assignee_id')->all());
+        $roleLabels = app(RolesWithPermission::class)->labels($tickets->pluck('assignee_role')->all());
 
         return Inertia::render('Service/Tickets/Index', [
             'tickets' => $tickets->through(fn (Ticket $ticket) => [
                 ...$ticket->only(['ulid', 'ticket_no', 'title', 'status', 'priority']),
                 'customer' => $customerNames[$ticket->customer_id] ?? null,
-                'assignee' => $assigneeNames[$ticket->assignee_id] ?? null,
+                'assignee' => $this->assigneeLabel($ticket, $assigneeNames, $roleLabels),
                 'out_of_contract' => $ticket->contract_id === null,
                 'resolve_due_at' => $ticket->resolve_due_at?->toIso8601String(),
                 'sla' => TicketSlaState::of($ticket),
@@ -110,6 +113,7 @@ class TicketController extends Controller
         CoveringContracts $coveringContracts,
         UsersWithPermission $usersWithPermission,
         ContactPeople $contactPeople,
+        ListSites $listSites,
     ): Response {
         Gate::authorize('create', Ticket::class);
 
@@ -143,8 +147,14 @@ class TicketController extends Controller
             'assignees' => $user->can('tickets.assign')
                 ? $usersWithPermission->handle(self::ASSIGNABLE_PERMISSION)->map(fn (User $u) => $u->only(['id', 'name']))->values()
                 : [],
+            // Or a role: everyone with it sees the job in their work; whoever starts it takes it.
+            'assigneeRoles' => $user->can('tickets.assign') ? app(RolesWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION) : [],
             // Who may be reporting: the customer's accounts, or the tenant's own staff without a customer.
             'contactPeople' => fn () => $contactPeople->handle($customerId),
+            // Where a device not in the system may be: the customer's sites (or typed by hand).
+            'sites' => fn () => $customerId !== null && $this->modules->enabled('contract')
+                ? array_column($listSites->handle($customerId), 'name')
+                : [],
             'priorities' => Ticket::PRIORITIES,
             'sources' => Ticket::SOURCES,
         ]);
@@ -215,9 +225,12 @@ class TicketController extends Controller
                     'asset_expires_on' => $device['warranty_expires_at'] ?? null,
                 ],
                 'contract' => $contract ? [...$contract, 'can_view' => $user->can('contracts.view')] : null,
+                // A contract typed by hand when none in the system covered the job.
+                'contract_ref' => $ticket->contract_ref,
                 'branch' => $ticket->branch?->name,
                 'assignee_id' => $ticket->assignee_id,
-                'assignee' => $names[$ticket->assignee_id] ?? null,
+                'assignee_role' => $ticket->assignee_role,
+                'assignee' => $this->assigneeLabel($ticket, $names, app(RolesWithPermission::class)->labels([$ticket->assignee_role])),
                 'reporter' => $names[$ticket->reported_by] ?? null,
                 'sla' => TicketSlaState::of($ticket),
                 // For a datetime-local input, in the app's time zone.
@@ -290,7 +303,12 @@ class TicketController extends Controller
             'assignees' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
                 ? $usersWithPermission->handle(self::ASSIGNABLE_PERMISSION)->map(fn (User $u) => $u->only(['id', 'name']))->values()
                 : null,
+            'assigneeRoles' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
+                ? app(RolesWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION)
+                : [],
             // Spare parts used on the job (Inventory module); null = the user does not see stock.
+            // The issue/loan request for the job, filled in from the ticket (the button at the top).
+            'checkoutUrl' => $canRequestParts ? route('asset.requests.create', ['ticket' => $ticket->id]) : null,
             'parts' => $this->modules->enabled('inventory') && $user->can('parts.view') ? [
                 'items' => $ticketParts->handle($ticket->id),
                 'requests' => $user->customer_id === null ? $checkoutRequests->handle($ticket->id, $user) : [],
@@ -388,6 +406,23 @@ class TicketController extends Controller
         $addAttachments->handle($ticket, $request->attachments());
 
         return redirect()->route('service.tickets.show', $ticket)->with('success', __('service.tickets.updated'));
+    }
+
+    /**
+     * Who has the job: the person, or "everyone with role X" until one of them takes it.
+     *
+     * @param  array<int, string>  $names  user id => name
+     * @param  array<string, string>  $roleLabels  role name => label
+     */
+    private function assigneeLabel(Ticket $ticket, array $names, array $roleLabels): ?string
+    {
+        if ($ticket->assignee_id !== null) {
+            return $names[$ticket->assignee_id] ?? null;
+        }
+
+        return $ticket->assignee_role !== null
+            ? __('service.tickets.assigned_role', ['role' => $roleLabels[$ticket->assignee_role] ?? $ticket->assignee_role])
+            : null;
     }
 
     /**

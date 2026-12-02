@@ -30,6 +30,8 @@ const props = defineProps<{
     // The customers a line can be for (empty: the field is typed).
     customers: { id: number; name: string }[];
     purposes: string[];
+    // To find items by category (shared by assets and parts).
+    categories: { id: number; name: string }[];
     servicesEnabled: boolean;
     partsEnabled: boolean;
     maxItems: number;
@@ -92,10 +94,27 @@ const breadcrumbs: BreadcrumbItem[] = [
         : [{ title: t('requests.new'), href: route('asset.requests.create') }]),
 ];
 
+// Opened from a ticket: the first line is for that job — a replacement, for its customer and
+// project, the serial of its device as the unit replaced — so nothing has to be typed again.
+const fromTicket = (): ItemPurposeValue => {
+    const ticket = props.ticket;
+    if (!ticket) return purposeLike(undefined);
+    const customer = props.customers.find((c) => c.id === ticket.customer_id)?.name ?? '';
+    const contract = props.contracts.find((c) => c.id === ticket.contract_id);
+    return {
+        ...purposeLike(undefined),
+        ticket,
+        purpose: props.purposes.includes('replace') ? 'replace' : '',
+        customer_name: customer,
+        contract_id: contract ? contract.id : null,
+        replaced_serial: ticket.device_serial ?? '',
+    };
+};
+
 // A new line is for what the last one is for (the first: the ticket the page was opened with).
 const nextAbout = (): ItemPurposeValue => {
     const last = lines.value.at(-1)?.about;
-    return last ? purposeLike(last) : { ...purposeLike(undefined), ticket: props.ticket };
+    return last ? purposeLike(last) : fromTicket();
 };
 
 const lineFrom = (option: CheckoutItemOption, about: ItemPurposeValue = nextAbout()): Line => ({
@@ -151,7 +170,7 @@ const initialLines = (): Line[] => {
             kept_photo_id: item.replaced_photo_id,
         }));
     }
-    return props.firstItem ? [lineFrom(props.firstItem, { ...purposeLike(undefined), ticket: props.ticket })] : [];
+    return props.firstItem ? [lineFrom(props.firstItem, fromTicket())] : [];
 };
 
 // What the purchase brought, added to the lines (once each), for what it was bought for.
@@ -180,15 +199,19 @@ const borrowerKind = ref<'staff' | 'other'>(r && r.borrower_user_id === null ? '
 // A new request for a purchase is for whoever asked for it, by default.
 const purchaseBorrower =
     props.can.forOthers && props.purchase?.borrower_user_id && props.borrowers.some((u) => u.id === props.purchase?.borrower_user_id);
+// One opened from a ticket is for whoever the job is assigned to (when they may be chosen).
+const ticketBorrower = props.can.forOthers && !!props.ticket?.assignee_id && props.borrowers.some((u) => u.id === props.ticket?.assignee_id);
 const form = useForm({
     // Oneself by default, unless not one of the staff listed (e.g. central staff inside the company).
     borrower_user_id: (r
         ? r.borrower_user_id
         : purchaseBorrower
           ? props.purchase!.borrower_user_id
-          : !props.can.forOthers || props.borrowers.some((u) => u.id === me.id)
-            ? me.id
-            : null) as number | null,
+          : ticketBorrower
+            ? props.ticket!.assignee_id!
+            : !props.can.forOthers || props.borrowers.some((u) => u.id === me.id)
+              ? me.id
+              : null) as number | null,
     borrower_name: r && r.borrower_user_id === null ? r.borrower_name : '',
     borrower_phone: r?.borrower_phone ?? '',
     needed_by: r?.needed_by ?? '',
@@ -226,16 +249,20 @@ const itemResults = ref<{ assets: CheckoutItemOption[]; parts: CheckoutItemOptio
 const searching = ref(false);
 let itemTimer: ReturnType<typeof setTimeout> | undefined;
 
-watch(itemSearch, () => {
+// A category narrows the search; alone, it lists what is in it.
+const itemCategory = ref<number | null>(null);
+watch([itemSearch, itemCategory], () => {
     clearTimeout(itemTimer);
-    if (itemSearch.value.trim() === '') {
+    if (itemSearch.value.trim() === '' && itemCategory.value === null) {
         itemResults.value = null;
         return;
     }
     itemTimer = setTimeout(async () => {
         searching.value = true;
         try {
-            itemResults.value = await getJson(route('asset.requests.items', { q: itemSearch.value.trim() }));
+            itemResults.value = await getJson(
+                route('asset.requests.items', { q: itemSearch.value.trim() || undefined, category: itemCategory.value ?? undefined }),
+            );
         } catch {
             itemResults.value = { assets: [], parts: [] };
         } finally {
@@ -519,18 +546,31 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
 
                 <div class="space-y-2">
                     <Label for="item_search" required>{{ t('requests.add_item') }}</Label>
-                    <Input
-                        id="item_search"
-                        v-model="itemSearch"
-                        type="search"
-                        autocomplete="off"
-                        :disabled="full"
-                        :placeholder="partsEnabled ? t('requests.item_placeholder') : t('requests.item_placeholder_assets')"
-                        @focus="openFrequent"
-                        @click="openFrequent"
-                        @keydown.enter.prevent="addByCodes"
-                        @paste="pasteCodes"
-                    />
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <select
+                            v-if="categories.length"
+                            v-model="itemCategory"
+                            :aria-label="t('requests.category')"
+                            :disabled="full"
+                            class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs sm:w-56"
+                        >
+                            <option :value="null">{{ t('requests.all_categories') }}</option>
+                            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+                        </select>
+                        <Input
+                            id="item_search"
+                            v-model="itemSearch"
+                            type="search"
+                            autocomplete="off"
+                            class="flex-1"
+                            :disabled="full"
+                            :placeholder="partsEnabled ? t('requests.item_placeholder') : t('requests.item_placeholder_assets')"
+                            @focus="openFrequent"
+                            @click="openFrequent"
+                            @keydown.enter.prevent="addByCodes"
+                            @paste="pasteCodes"
+                        />
+                    </div>
                     <p class="text-xs text-muted-foreground">{{ t('requests.codes_hint') }}</p>
                     <p v-if="codesNote" class="text-xs text-green-700 dark:text-green-400">{{ codesNote }}</p>
                     <p v-if="full" class="text-xs text-amber-700 dark:text-amber-400">{{ t('requests.lines_full', { max: maxItems }) }}</p>
@@ -577,6 +617,9 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                                     <div class="min-w-0 flex-1">
                                         <span class="font-mono text-xs">{{ option.code }}</span>
                                         {{ option.name }}
+                                        <span v-if="option.category" class="ml-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{
+                                            option.category
+                                        }}</span>
                                         <div v-if="option.detail" class="truncate text-xs text-muted-foreground">{{ option.detail }}</div>
                                     </div>
                                     <span
@@ -725,6 +768,12 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                             <ShoppingCart class="h-3 w-3" />
                             {{ t('requests.purchase') }}
                         </button>
+                    </p>
+                    <p
+                        v-if="line.item_type === 'part' && !line.purchase_request_id && line.about.ticket?.needs_parts_approval"
+                        class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                    >
+                        {{ t('requests.parts_approval_needed', { ticket: line.about.ticket.ticket_no }) }}
                     </p>
                     <InputError v-for="message in lineErrors(index)" :key="message" :message="message" />
                 </div>

@@ -32,7 +32,7 @@ beforeEach(function () {
     config(['app.url' => 'http://localhost', 'tenancy.public_links' => 'path']);
     $this->helpdesk = userWithRole('helpdesk', ['name' => 'Desk One']);
     $this->tech = userWithRole('technician', ['name' => 'Tech One']);
-    $this->ticket = openTicket($this->helpdesk, ['title' => 'Printer jam', 'contact_name' => 'Khun Customer'], reportFilled: false);
+    $this->ticket = openTicket($this->helpdesk, ['title' => 'Printer jam', 'contact_name' => 'Khun Customer'], reportFilled: false, partsApproved: false);
     app(AssignTicket::class)->handle($this->ticket, $this->tech->id, $this->helpdesk);
     $this->signature = 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('s.png', 10, 10)->getContent());
 

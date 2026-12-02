@@ -27,7 +27,7 @@ import { computed, reactive, ref, watch } from 'vue';
 
 interface WorkItem {
     key: string;
-    kind: 'ticket' | 'pm' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
+    kind: 'ticket' | 'pm' | 'hand_out' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
     id?: number;
     title: string;
     date: string;
@@ -140,19 +140,20 @@ const buckets = computed(() => [
 ]);
 
 // --- colours: few, by kind (a contract's start and end apart); an overdue job stands out ---
-type Tone = 'ticket' | 'pm' | 'loan' | 'personal' | 'contract_start' | 'contract_end' | 'pm_projected' | 'room';
+type Tone = 'ticket' | 'pm' | 'hand_out' | 'loan' | 'personal' | 'contract_start' | 'contract_end' | 'pm_projected' | 'room';
 // The legend shows the kinds this view can have.
 const tones = computed<Tone[]>(() =>
     props.view === 'pm'
         ? ['pm', 'pm_projected']
         : props.view === 'room'
           ? ['room']
-          : ['ticket', 'pm', 'loan', 'personal', 'contract_start', 'contract_end'],
+          : ['ticket', 'pm', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
 );
 const toneOf = (item: WorkItem): Tone => (item.kind === 'contract' ? (item.when as Tone) : item.kind);
 const toneChip: Record<Tone, string> = {
     ticket: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100',
     pm: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100',
+    hand_out: 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-100',
     loan: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
     personal: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100',
     contract_start: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-100',
@@ -163,6 +164,7 @@ const toneChip: Record<Tone, string> = {
 const toneDot: Record<Tone, string> = {
     ticket: 'bg-sky-500',
     pm: 'bg-teal-500',
+    hand_out: 'bg-orange-500',
     loan: 'bg-amber-500',
     personal: 'bg-emerald-500',
     contract_start: 'bg-violet-500',

@@ -42,7 +42,7 @@ class Contract extends Model implements HasMedia
 
     protected $fillable = [
         'customer_id', 'contract_no', 'title', 'status', 'starts_on', 'ends_on', 'value',
-        'service_window', 'pm_interval_months', 'notify_days_before', 'expiry_notified_at', 'notes', 'require_signature',
+        'service_window', 'pm_interval_months', 'notify_days_before', 'expiry_notified_at', 'notes', 'require_signature', 'parts_included',
     ];
 
     protected $attributes = [
@@ -62,6 +62,8 @@ class Contract extends Model implements HasMedia
             'expiry_notified_at' => 'datetime',
             // null = as the customer says
             'require_signature' => 'boolean',
+            // false: the customer pays for parts and approves each part change first
+            'parts_included' => 'boolean',
         ];
     }
 

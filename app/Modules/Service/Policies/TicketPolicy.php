@@ -2,6 +2,7 @@
 
 namespace App\Modules\Service\Policies;
 
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Policies\TenantPolicy;
 use App\Modules\Identity\Support\DataScope;
@@ -10,7 +11,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * tickets.* permissions, each within its scope (DataScope): all / branch (branch_id) /
  * customer (customer_id) / own (reported by the user or assigned to them). On top of that the
- * assignee may always see and work on their ticket (a technician can be sent to another branch).
+ * assignee may always see and work on their ticket (a technician can be sent to another branch);
+ * a ticket given to a role (and to no one yet) counts as everyone's of that role.
  *
  *   work (start, hold)     tickets.update, and be the assignee or hold tickets.assign
  *   resolve                same as work (reporting the fix is part of the job)
@@ -78,11 +80,12 @@ class TicketPolicy extends TenantPolicy
             && $this->update($user, $ticket);
     }
 
-    /** Scope "own": the user reported the ticket or is its assignee. */
+    /** Scope "own": the user reported the ticket or is its assignee (or of the role it was given to). */
     protected function owns(User $user, Model $ticket): bool
     {
         return (int) $ticket->getAttribute('reported_by') === (int) $user->id
-            || (int) $ticket->getAttribute('assignee_id') === (int) $user->id;
+            || (int) $ticket->getAttribute('assignee_id') === (int) $user->id
+            || $this->hasItsRole($user, $ticket);
     }
 
     private function ownsOrManages(User $user, Model $ticket): bool
@@ -94,7 +97,16 @@ class TicketPolicy extends TenantPolicy
     private function isAssignee(User $user, Model $ticket): bool
     {
         return (int) $ticket->getAttribute('tenant_id') === $this->tenantIdOf($user)
-            && $ticket->getAttribute('assignee_id') !== null
-            && (int) $ticket->getAttribute('assignee_id') === (int) $user->id;
+            && (($ticket->getAttribute('assignee_id') !== null && (int) $ticket->getAttribute('assignee_id') === (int) $user->id)
+                || $this->hasItsRole($user, $ticket));
+    }
+
+    /** Given to a role, and to no one yet: the user has that role here. */
+    private function hasItsRole(User $user, Model $ticket): bool
+    {
+        $role = $ticket->getAttribute('assignee_role');
+
+        return $role !== null && $ticket->getAttribute('assignee_id') === null
+            && in_array($role, app(RolesWithPermission::class)->of($user), true);
     }
 }

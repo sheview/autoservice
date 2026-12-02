@@ -54,7 +54,7 @@ class OpenTicket
 
             $asset = isset($data['asset_id']) ? ($this->assetDetails->handle([$data['asset_id']])[$data['asset_id']] ?? null) : null;
 
-            $ticket = new Ticket(collect($data)->except('assignee_id')->all());
+            $ticket = new Ticket(collect($data)->except(['assignee_id', 'assignee_role'])->all());
             if ($asset !== null) {
                 $this->copyDevice($ticket, $asset['id']);
             }
@@ -69,21 +69,14 @@ class OpenTicket
 
             $this->recordEvent->handle($ticket, TicketEvent::TYPE_CREATED, $actor, ['to_status' => Ticket::STATUS_NEW]);
 
-            if (! empty($data['assignee_id'])) {
-                $ticket->update(['assignee_id' => $data['assignee_id'], 'status' => Ticket::STATUS_ASSIGNED]);
-                $this->recordEvent->handle($ticket, TicketEvent::TYPE_ASSIGNED, $actor, [
-                    'from_status' => Ticket::STATUS_NEW,
-                    'to_status' => Ticket::STATUS_ASSIGNED,
-                    'body' => $this->userNames->handle([$data['assignee_id']])[$data['assignee_id']] ?? null,
-                ]);
+            // To a person, or else to a role (everyone with it sees the job; whoever starts it takes it).
+            if (! empty($data['assignee_id']) || ! empty($data['assignee_role'])) {
+                app(AssignTicket::class)->handle($ticket, $data['assignee_id'] ?? null, $actor, $data['assignee_role'] ?? null);
             }
 
             // A ticket from the portal needs someone to pick it up.
             if ($actor->customer_id !== null) {
                 $this->notify->handle($ticket, 'opened', $actor);
-            }
-            if ($ticket->assignee_id !== null) {
-                $this->notify->handle($ticket, 'assigned', $actor);
             }
 
             // LINE / Telegram / e-mail of the company, if it wants them.

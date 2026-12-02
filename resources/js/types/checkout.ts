@@ -119,6 +119,13 @@ export interface CheckoutTicketOption {
     ticket_no: string;
     title: string;
     customer_id: number | null;
+    // A request opened from the ticket starts with these: its project, its assignee as the borrower,
+    // and its device's serial as the unit replaced.
+    contract_id?: number | null;
+    assignee_id?: number | null;
+    device_serial?: string | null;
+    // The customer pays for parts on this job and has not approved a change yet.
+    needs_parts_approval?: boolean;
 }
 
 // An asset or a part offered by the line picker (CheckoutRequestController::assetOption / partOption).
@@ -136,6 +143,8 @@ export interface CheckoutItemOption {
     available: number;
     // The main photo, small (null: none, or the user may not open it).
     photo: string | null;
+    // Its category, in the item search (asset categories are shared with parts).
+    category?: string | null;
 }
 
 // The issue/loan panel on an asset or part page.

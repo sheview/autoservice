@@ -2,6 +2,7 @@
 
 namespace App\Modules\Service\Actions;
 
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
 use App\Modules\Service\Models\Ticket;
@@ -71,7 +72,7 @@ class SearchTickets
             ->when($status === 'open', fn (Builder $q) => $q->whereIn('status', [Ticket::STATUS_PENDING_REVIEW, ...Ticket::OPEN_STATUSES]))
             ->when(! in_array($status, ['open', 'all'], true), fn (Builder $q) => $q->where('status', $status))
             ->when($filters['priority'] ?? null, fn (Builder $q, $priority) => $q->where('priority', $priority))
-            ->when($assignee === 'me', fn (Builder $q) => $q->where('assignee_id', $user->id))
+            ->when($assignee === 'me', fn (Builder $q) => $q->where(fn ($q) => self::assignedTo($q, $user, app(RolesWithPermission::class)->of($user))))
             ->when($assignee === 'none', fn (Builder $q) => $q->whereNull('assignee_id'))
             ->when(ctype_digit($assignee), fn (Builder $q) => $q->where('assignee_id', (int) $assignee))
             ->when($filters['customer_id'] ?? null, fn (Builder $q, $id) => $q->where('customer_id', $id))
@@ -97,14 +98,29 @@ class SearchTickets
      */
     public static function visibleTo(Builder $query, User $user, string $permission = 'tickets.view'): Builder
     {
+        $roles = app(RolesWithPermission::class)->of($user);
+
         return DataScope::constrain($query, $user, $permission,
             branch: fn (Builder $q, ?int $branchId) => $q->where(fn ($q) => $q
                 ->whereNull('branch_id')
-                ->orWhere('assignee_id', $user->id)
+                ->orWhere(fn ($q) => self::assignedTo($q, $user, $roles))
                 ->when($branchId, fn ($q, $id) => $q->orWhere('branch_id', $id))),
             customer: 'customer_id',
-            own: fn (Builder $q) => $q->where('reported_by', $user->id)->orWhere('assignee_id', $user->id),
+            own: fn (Builder $q) => $q->where('reported_by', $user->id)->orWhere(fn ($q) => self::assignedTo($q, $user, $roles)),
             project: 'contract_id',
         );
+    }
+
+    /**
+     * Tickets assigned to the user, or given to one of their roles and to no one yet.
+     *
+     * @param  Builder<Ticket>  $query
+     * @param  list<string>  $roles  the user's role names here
+     * @return Builder<Ticket>
+     */
+    public static function assignedTo(Builder $query, User $user, array $roles): Builder
+    {
+        return $query->where('assignee_id', $user->id)
+            ->when($roles !== [], fn (Builder $q) => $q->orWhere(fn (Builder $q) => $q->whereNull('assignee_id')->whereIn('assignee_role', $roles)));
     }
 }

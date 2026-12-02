@@ -52,7 +52,10 @@ const props = defineProps<{
     assetOptions: AssetOption[];
     contracts: CoveringContract[];
     assignees: { id: number; name: string }[];
+    assigneeRoles: { name: string; label: string }[];
     contactPeople: ContactPerson[];
+    // Names of the chosen customer's sites: offered as where a device not in the system is.
+    sites: string[];
     priorities: string[];
     sources: string[];
 }>();
@@ -66,6 +69,8 @@ const form = useForm({
     customer_id: props.preset.customer_id,
     asset_id: props.preset.asset?.id ?? null,
     contract_id: props.contracts[0]?.id ?? null,
+    // Typed by hand only when no contract in the system covers the job.
+    contract_ref: '',
     title: '',
     description: '',
     priority: 'medium',
@@ -73,6 +78,8 @@ const form = useForm({
     contact_name: '',
     contact_phone: '',
     assignee_id: null as number | null,
+    // Or a whole role: everyone with it sees the job in their work, whoever starts it takes it.
+    assignee_role: null as string | null,
     // A device not in the system, described by hand (ignored when an asset is picked).
     device_name: '',
     device_brand: '',
@@ -150,7 +157,7 @@ watch(
             selectedAsset.value = null;
             form.asset_id = null;
         }
-        reload(['contracts', 'assetOptions', 'contactPeople']);
+        reload(['contracts', 'assetOptions', 'contactPeople', 'sites']);
     },
 );
 
@@ -179,6 +186,15 @@ watch(
 );
 
 const contract = computed(() => props.contracts.find((c) => c.id === form.contract_id) ?? null);
+
+// One select for a person ("user:ID") or a role ("role:name").
+const assigneeChoice = computed({
+    get: () => (form.assignee_id ? `user:${form.assignee_id}` : form.assignee_role ? `role:${form.assignee_role}` : ''),
+    set: (value: string) => {
+        form.assignee_id = value.startsWith('user:') ? Number(value.slice(5)) : null;
+        form.assignee_role = value.startsWith('role:') ? value.slice(5) : null;
+    },
+});
 const sla = computed(() => contract.value?.slas[form.priority] ?? null);
 const hours = (minutes: number) => t('contracts.hours', { hours: minutes / 60 });
 
@@ -207,9 +223,9 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
             <form class="space-y-8" @submit.prevent="submit">
                 <section class="grid gap-6 sm:grid-cols-2">
                     <div v-if="customers.length && !customerAccount" class="grid content-start gap-2 sm:col-span-2">
-                        <Label for="customer_id">{{ t('tickets.customer') }}</Label>
-                        <select id="customer_id" v-model="form.customer_id" :class="selectClass">
-                            <option :value="null">{{ t('tickets.no_customer') }}</option>
+                        <Label for="customer_id" required>{{ t('tickets.customer') }}</Label>
+                        <select id="customer_id" v-model="form.customer_id" required :class="selectClass">
+                            <option :value="null" disabled>{{ t('tickets.choose_customer') }}</option>
                             <option v-for="customer in customers" :key="customer.id" :value="customer.id">
                                 {{ customer.name }} ({{ customer.code }})
                             </option>
@@ -263,7 +279,17 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                         </div>
                         <div class="grid content-start gap-2 sm:col-span-2">
                             <Label for="device_location">{{ t('tickets.device_location') }}</Label>
-                            <Input id="device_location" v-model="form.device_location" />
+                            <!-- The customer's sites to pick from (menu Customers → Sites), or typed -->
+                            <Input
+                                id="device_location"
+                                v-model="form.device_location"
+                                list="customer_sites"
+                                autocomplete="off"
+                                :placeholder="sites.length ? t('tickets.device_location_pick') : ''"
+                            />
+                            <datalist id="customer_sites">
+                                <option v-for="site in sites" :key="site" :value="site" />
+                            </datalist>
                             <InputError :message="form.errors.device_location" />
                         </div>
                     </div>
@@ -310,17 +336,19 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </div>
 
                     <div v-if="!customerAccount" class="grid content-start gap-2 sm:col-span-2">
-                        <Label for="contract_id">{{ t('tickets.contract') }}</Label>
-                        <select v-if="contracts.length" id="contract_id" v-model="form.contract_id" :class="selectClass">
+                        <!-- Required: a covering contract of the customer; typed by hand only when there is none -->
+                        <Label :for="contracts.length ? 'contract_id' : 'contract_ref'" required>{{ t('tickets.contract') }}</Label>
+                        <select v-if="contracts.length" id="contract_id" v-model="form.contract_id" required :class="selectClass">
                             <option v-for="c in contracts" :key="c.id" :value="c.id">
                                 {{ c.contract_no }} — {{ c.title }} ({{ c.service_window }})
                             </option>
-                            <option :value="null">{{ t('tickets.out_of_contract') }}</option>
                         </select>
-                        <p v-if="!contract" class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                            {{ t('tickets.out_of_contract_hint') }}
-                        </p>
-                        <InputError :message="form.errors.contract_id" />
+                        <template v-else-if="form.customer_id">
+                            <Input id="contract_ref" v-model="form.contract_ref" required :placeholder="t('tickets.contract_ref_placeholder')" />
+                            <p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{{ t('tickets.contract_ref_hint') }}</p>
+                        </template>
+                        <p v-else class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{{ t('tickets.contract_pick_customer') }}</p>
+                        <InputError :message="form.errors.contract_id || form.errors.contract_ref" />
                     </div>
                 </section>
 
@@ -395,11 +423,19 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
                     <div v-if="assignees.length" class="grid content-start gap-2 sm:col-span-2">
                         <Label for="assignee_id" required>{{ t('tickets.assignee') }}</Label>
-                        <select id="assignee_id" v-model="form.assignee_id" :class="selectClass" required>
-                            <option :value="null" disabled>{{ t('tickets.choose_assignee') }}</option>
-                            <option v-for="user in assignees" :key="user.id" :value="user.id">{{ user.name }}</option>
+                        <select id="assignee_id" v-model="assigneeChoice" :class="selectClass" required>
+                            <option value="" disabled>{{ t('tickets.choose_assignee') }}</option>
+                            <optgroup :label="t('tickets.assign_people')">
+                                <option v-for="user in assignees" :key="user.id" :value="`user:${user.id}`">{{ user.name }}</option>
+                            </optgroup>
+                            <optgroup v-if="assigneeRoles.length" :label="t('tickets.assign_roles')">
+                                <option v-for="role in assigneeRoles" :key="role.name" :value="`role:${role.name}`">
+                                    {{ t('tickets.role_option', { role: role.label }) }}
+                                </option>
+                            </optgroup>
                         </select>
-                        <InputError :message="form.errors.assignee_id" />
+                        <p class="text-xs text-muted-foreground">{{ t('tickets.assign_role_hint') }}</p>
+                        <InputError :message="form.errors.assignee_id || form.errors.assignee_role" />
                     </div>
 
                     <div class="grid content-start gap-2 sm:col-span-2">

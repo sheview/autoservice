@@ -2,8 +2,10 @@
 
 namespace App\Modules\Service\Actions;
 
+use App\Modules\Asset\Actions\CheckoutsToHandOut;
 use App\Modules\Asset\Actions\LoansDueFor;
 use App\Modules\Contract\Actions\ContractMilestones;
+use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Maintenance\Actions\MyPmWork;
 use App\Modules\Platform\Support\Modules;
@@ -13,7 +15,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * A person's "my work": the tickets they are assigned (on their appointment day, else when the
- * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back, their own appointments,
+ * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back,
+ * the approved issue/loan requests waiting for them to hand out (whoever may hand out, e.g. purchasing), their own appointments,
  * and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what is still open (overdue / today / this week / later).
  * Dates are days in the app's time zone (Y-m-d), so the page needs no time zone sums.
  */
@@ -38,8 +41,9 @@ class MyWork
         $day = fn ($at) => $at?->timezone($tz)->toDateString();
         $time = fn ($at) => $at?->timezone($tz)->format('H:i');
 
+        // Theirs, and those given to one of their roles that no one has taken yet.
         $tickets = Ticket::query()
-            ->where('assignee_id', $user->id)
+            ->where(fn ($q) => SearchTickets::assignedTo($q, $user, app(RolesWithPermission::class)->of($user)))
             ->where('status', '!=', Ticket::STATUS_CANCELLED)
             ->where(fn ($q) => $q
                 ->whereIn('status', Ticket::OPEN_STATUSES)
@@ -81,6 +85,24 @@ class MyWork
                 'open' => true,
                 'overdue' => $loan['due'] < $today->toDateString(),
                 'href' => route('asset.requests.show', $loan['request_ulid']),
+            ])
+            : collect();
+
+        // Approved requests still to hand out, on the day they are needed: for whoever hands things out.
+        $handOuts = $this->modules->enabled('asset')
+            ? collect(app(CheckoutsToHandOut::class)->handle($user))->map(fn (array $request) => [
+                'key' => "hand-out-{$request['id']}",
+                'kind' => 'hand_out',
+                'title' => trim($request['request_no'].' '.($request['borrower'] ?? '')),
+                'date' => $request['date'],
+                'time' => null,
+                'when' => $request['needed'] ? 'needed' : 'approved',
+                'status' => null,
+                'priority' => null,
+                'open' => true,
+                'overdue' => $request['needed'] && $request['date'] < $today->toDateString(),
+                'notes' => $request['items'],
+                'href' => route('asset.requests.show', $request['ulid']),
             ])
             : collect();
 
@@ -147,7 +169,7 @@ class MyWork
             ])
             : collect();
 
-        $all = $tickets->concat($pm)->concat($loans)->concat($personal)->concat($contracts);
+        $all = $tickets->concat($pm)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
         $inRange = fn (array $e) => $e['date'] >= $from->toDateString() && $e['date'] <= $to->toDateString();
 
         return [

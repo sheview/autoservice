@@ -149,3 +149,14 @@ it('lets a technician view but not change contracts', function () {
 
     $this->actingAs(userWithRole('user'))->get('/contracts')->assertForbidden();
 });
+
+it('says whether the contract pays for parts: yes unless told otherwise', function () {
+    $this->actingAs($this->admin)->post('/contracts', contractPayload())->assertSessionHasNoErrors();
+    $contract = Contract::sole();
+    expect($contract->parts_included)->toBeTrue();
+
+    $this->actingAs($this->admin)->put("/contracts/{$contract->id}", contractPayload(['parts_included' => false]))->assertSessionHasNoErrors();
+    expect($contract->fresh()->parts_included)->toBeFalse();
+    $this->actingAs($this->admin)->get("/contracts/{$contract->id}/edit")
+        ->assertInertia(fn (Assert $page) => $page->where('contract.parts_included', false));
+});

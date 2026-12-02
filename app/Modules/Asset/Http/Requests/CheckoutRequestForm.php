@@ -4,6 +4,7 @@ namespace App\Modules\Asset\Http\Requests;
 
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Asset\Support\PartsApprovalGate;
 use App\Modules\Contract\Actions\ContractOptions;
 use App\Modules\Contract\Support\ContractScope;
 use App\Modules\Identity\Actions\UsersWithPermission;
@@ -109,6 +110,14 @@ class CheckoutRequestForm extends FormRequest
                 ItemPurpose::checkEvidence($validator, "items.{$index}.", $item,
                     $this->hasFile("items.{$index}.replaced_photo") || in_array((int) ($item['replaced_photo_id'] ?? 0), $kept, true));
                 ItemPurpose::checkProject($validator, "items.{$index}.", $item, $contracts);
+            }
+            // Sent: a part for a job the customer pays for waits for their approval (a draft may be kept).
+            if ($this->boolean('submit') && $validator->errors()->isEmpty()) {
+                $waiting = PartsApprovalGate::waiting($this->integer('ticket_id') ?: null,
+                    array_filter((array) $this->input('items', []), 'is_array'));
+                if ($waiting !== []) {
+                    $validator->errors()->add('items', PartsApprovalGate::message($waiting));
+                }
             }
         }];
     }

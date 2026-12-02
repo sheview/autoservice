@@ -313,9 +313,11 @@ function createTrackedPart(array $attributes = [], array $serials = []): Part
 /**
  * A ticket opened by $actor through OpenTicket (number, SLA and due times as in the app).
  * Its warranty is already checked (work cannot start before that) unless $warrantyChecked is false,
- * and its repair report is filled in (the job cannot be done before that) unless $reportFilled is false.
+ * and its repair report is filled in (the job cannot be done before that) unless $reportFilled is false,
+ * and the customer has approved a part change (parts for a job they pay for wait for that) unless
+ * $partsApproved is false.
  */
-function openTicket(User $actor, array $attributes = [], bool $warrantyChecked = true, bool $reportFilled = true): Ticket
+function openTicket(User $actor, array $attributes = [], bool $warrantyChecked = true, bool $reportFilled = true, bool $partsApproved = true): Ticket
 {
     $ticket = app(OpenTicket::class)->handle($actor, $attributes + [
         'title' => 'Printer does not print',
@@ -326,8 +328,24 @@ function openTicket(User $actor, array $attributes = [], bool $warrantyChecked =
     if ($reportFilled) {
         app(SaveRepairReport::class)->handle($ticket, $actor, ['cause' => 'Worn part', 'extra_cost' => null, 'approver_name' => 'Customer IT']);
     }
+    if ($partsApproved) {
+        approvePartsChange($ticket);
+    }
 
     return $warrantyChecked ? checkWarranty($ticket, $actor) : $ticket;
+}
+
+/**
+ * The customer's signed approval of a part change on $ticket (as ApprovePartsChange keeps it).
+ */
+function approvePartsChange(Ticket $ticket, string $parts = 'Worn part'): Ticket
+{
+    $ticket->addMediaFromString(base64_decode(substr(signaturePng(), strlen('data:image/png;base64,'))))
+        ->usingFileName('parts-approval.png')
+        ->withCustomProperties(['parts' => $parts, 'reason' => null, 'signer' => 'Customer IT', 'signed_at' => now()->toIso8601String(), 'technician' => null, 'by' => null])
+        ->toMediaCollection(Ticket::PARTS_APPROVAL);
+
+    return $ticket;
 }
 
 /**

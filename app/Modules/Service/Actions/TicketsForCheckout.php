@@ -14,9 +14,13 @@ class TicketsForCheckout
 {
     public const LIMIT = 30;
 
+    private const FIELDS = ['id', 'ulid', 'ticket_no', 'title', 'customer_id', 'contract_id', 'assignee_id', 'device_serial'];
+
     /**
      * @param  list<int>|null  $ids  only these (checking that the user may see them); null = search the open ones
-     * @return array<int, array{id: int, ulid: string, ticket_no: string, title: string, customer_id: int|null}> keyed by id
+     * @return array<int, array{id: int, ulid: string, ticket_no: string, title: string, customer_id: int|null,
+     *     contract_id: int|null, assignee_id: int|null, device_serial: string|null, needs_parts_approval: bool}> keyed by id; the last three fill
+     *     in a request opened from the ticket (project, borrower, the serial of the unit replaced)
      */
     public function handle(User $user, ?array $ids = null, string $search = ''): array
     {
@@ -28,8 +32,17 @@ class TicketsForCheckout
                     ->orWhere('title', 'like', "%{$search}%")))
                 ->latest('id')
                 ->limit(self::LIMIT))
-            ->get(['id', 'ulid', 'ticket_no', 'title', 'customer_id'])
-            ->mapWithKeys(fn (Ticket $ticket) => [$ticket->id => $ticket->only(['id', 'ulid', 'ticket_no', 'title', 'customer_id'])])
+            ->get([...self::FIELDS, 'device_serial_unknown'])
+            ->pipe(function ($tickets) {
+                $waiting = app(TicketsAwaitingPartsApproval::class)->handle($tickets->modelKeys());
+
+                return $tickets->mapWithKeys(fn (Ticket $ticket) => [$ticket->id => [
+                    ...$ticket->only(self::FIELDS),
+                    'device_serial' => $ticket->device_serial_unknown ? null : $ticket->device_serial,
+                    // The customer pays for parts and has not approved a change yet: none may be sent for.
+                    'needs_parts_approval' => isset($waiting[$ticket->id]),
+                ]]);
+            })
             ->all();
     }
 }

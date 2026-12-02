@@ -25,7 +25,7 @@ import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import type { CheckoutRequestRow } from '@/types/checkout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CircleCheck, Printer, Smartphone } from 'lucide-vue-next';
+import { CircleCheck, PackagePlus, Printer, Smartphone } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 interface TicketDetail {
@@ -67,8 +67,11 @@ interface TicketDetail {
     // Staff only; extra_cost in baht.
     report: { cause: string | null; extra_cost: string | null; approver_name: string | null } | null;
     contract: { id: number; contract_no: string; title: string; can_view: boolean } | null;
+    // A contract typed by hand (none in the system covered the job): no SLA.
+    contract_ref: string | null;
     branch: string | null;
     assignee_id: number | null;
+    assignee_role: string | null;
     assignee: string | null;
     reporter: string | null;
     sla: { response: string; resolve: string };
@@ -126,8 +129,11 @@ const props = defineProps<{
     actions: string[];
     needsComment: string[];
     assignees: { id: number; name: string }[] | null;
+    assigneeRoles: { name: string; label: string }[];
     // Parts on the job: those handed out (items) and the issue requests for it, which go through
     // approval before stock moves; requestUrl opens a new one (null = the user may not ask).
+    // A new issue/loan request for this job, filled in from it (null: the user may not ask).
+    checkoutUrl: string | null;
     parts: { items: TicketPart[]; requests: CheckoutRequestRow[]; requestUrl: string | null; canReturn: boolean } | null;
     // Links for working without an account; null = the user may not manage them.
     fieldLinks: InstanceType<typeof TicketFieldLinks>['$props']['links'] | null;
@@ -205,7 +211,16 @@ const confirmPending = () => {
 const actionClass = (action: string) => (['cancel', 'reject', 'hold'].includes(action) ? 'outline' : 'default');
 
 // --- assign / comment ----------------------------------------------------------
-const assign = useForm({ assignee_id: props.ticket.assignee_id });
+const assign = useForm({ assignee_id: props.ticket.assignee_id, assignee_role: props.ticket.assignee_role });
+// One select for a person ("user:ID"), a role ("role:name") or no one ("").
+const currentAssignee = props.ticket.assignee_id ? `user:${props.ticket.assignee_id}` : props.ticket.assignee_role ? `role:${props.ticket.assignee_role}` : '';
+const assigneeChoice = computed({
+    get: () => (assign.assignee_id ? `user:${assign.assignee_id}` : assign.assignee_role ? `role:${assign.assignee_role}` : ''),
+    set: (value: string) => {
+        assign.assignee_id = value.startsWith('user:') ? Number(value.slice(5)) : null;
+        assign.assignee_role = value.startsWith('role:') ? value.slice(5) : null;
+    },
+});
 const saveAssignee = () => assign.post(route('service.tickets.assign', props.ticket.ulid), { preserveScroll: true });
 
 const comment = useForm({ body: '', is_internal: false });
@@ -373,6 +388,12 @@ const stepBar = computed(() => {
                     <Heading :title="ticket.title" :description="ticket.customer ?? t('tickets.no_customer')" />
                 </div>
                 <div class="flex flex-wrap gap-2">
+                    <Button v-if="checkoutUrl" as-child>
+                        <Link :href="checkoutUrl">
+                            <PackagePlus class="h-4 w-4" />
+                            {{ t('tickets.checkout') }}
+                        </Link>
+                    </Button>
                     <Button variant="outline" as-child>
                         <Link :href="route('service.tickets.print', ticket.ulid)">
                             <Printer class="h-4 w-4" />
@@ -421,16 +442,23 @@ const stepBar = computed(() => {
 
                     <form v-if="assignees" class="ml-auto flex items-center gap-2" @submit.prevent="saveAssignee">
                         <label for="assignee" class="text-sm text-muted-foreground">{{ t('tickets.assignee') }}</label>
-                        <select id="assignee" v-model="assign.assignee_id" class="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
-                            <option :value="null">{{ t('tickets.unassigned') }}</option>
-                            <option v-for="user in assignees" :key="user.id" :value="user.id">{{ user.name }}</option>
+                        <select id="assignee" v-model="assigneeChoice" class="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
+                            <option value="">{{ t('tickets.unassigned') }}</option>
+                            <optgroup :label="t('tickets.assign_people')">
+                                <option v-for="user in assignees" :key="user.id" :value="`user:${user.id}`">{{ user.name }}</option>
+                            </optgroup>
+                            <optgroup v-if="assigneeRoles.length" :label="t('tickets.assign_roles')">
+                                <option v-for="role in assigneeRoles" :key="role.name" :value="`role:${role.name}`">
+                                    {{ t('tickets.role_option', { role: role.label }) }}
+                                </option>
+                            </optgroup>
                         </select>
-                        <Button size="sm" variant="outline" :disabled="assign.processing || assign.assignee_id === ticket.assignee_id">
+                        <Button size="sm" variant="outline" :disabled="assign.processing || assigneeChoice === currentAssignee">
                             {{ t('tickets.assign') }}
                         </Button>
                     </form>
                 </div>
-                <InputError :message="assign.errors.assignee_id" />
+                <InputError :message="assign.errors.assignee_id || assign.errors.assignee_role" />
                 <!-- A device with a warranty date in the register is answered by itself on "start". -->
                 <p
                     v-if="can.checkWarranty && !ticket.warranty.status && !ticket.warranty.asset_expires_on"
@@ -919,6 +947,10 @@ const stepBar = computed(() => {
                                         {{ ticket.contract.contract_no }}
                                     </Link>
                                     <span v-else>{{ ticket.contract.contract_no }}</span>
+                                </template>
+                                <template v-else-if="ticket.contract_ref">
+                                    {{ ticket.contract_ref }}
+                                    <span class="rounded bg-muted px-1 text-xs">{{ t('tickets.contract_ref_badge') }}</span>
                                 </template>
                                 <span v-else class="rounded bg-muted px-1 text-xs">{{ t('tickets.out_of_contract') }}</span>
                             </dd>
