@@ -77,7 +77,7 @@ class OpenTicketRequest extends FormRequest
             'device_serial_unknown' => ['boolean'],
             'device_location' => ['nullable', 'string', 'max:255'],
             'device_ip' => ['nullable', 'ip'],
-            ...Attachments::rules(),
+            ...Attachments::rules(images: true),
         ];
     }
 

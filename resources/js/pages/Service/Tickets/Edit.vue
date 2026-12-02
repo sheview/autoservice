@@ -23,6 +23,16 @@ const props = defineProps<{
         contact_name: string | null;
         contact_phone: string | null;
     };
+    // The device when it is not in the system (typed by hand); null for a registered asset.
+    device: {
+        device_name: string | null;
+        device_brand: string | null;
+        device_model: string | null;
+        device_serial: string | null;
+        device_serial_unknown: boolean;
+        device_location: string | null;
+        device_ip: string | null;
+    } | null;
     attachments: Attachment[];
     outOfContract: boolean;
     priorities: string[];
@@ -42,6 +52,13 @@ const form = useForm({
     source: props.ticket.source,
     contact_name: props.ticket.contact_name ?? '',
     contact_phone: props.ticket.contact_phone ?? '',
+    device_name: props.device?.device_name ?? '',
+    device_brand: props.device?.device_brand ?? '',
+    device_model: props.device?.device_model ?? '',
+    device_serial: props.device?.device_serial ?? '',
+    device_serial_unknown: props.device?.device_serial_unknown ?? false,
+    device_location: props.device?.device_location ?? '',
+    device_ip: props.device?.device_ip ?? '',
     attachments: [] as File[],
 });
 
@@ -104,9 +121,48 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     <InputError :message="form.errors.contact_phone" />
                 </div>
 
+                <!-- A device not in the system: what it is, as told (a registered one is edited on its asset) -->
+                <fieldset v-if="device" class="grid gap-6 rounded-md border p-4 sm:col-span-2 sm:grid-cols-2">
+                    <legend class="px-1 text-sm font-medium">{{ t('tickets.device') }} ({{ t('tickets.device_unregistered_badge') }})</legend>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_name" required>{{ t('tickets.device_name') }}</Label>
+                        <Input id="device_name" v-model="form.device_name" :placeholder="t('tickets.device_name_placeholder')" />
+                        <InputError :message="form.errors.device_name" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_brand" required>{{ t('tickets.device_brand') }}</Label>
+                        <Input id="device_brand" v-model="form.device_brand" />
+                        <InputError :message="form.errors.device_brand" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_model" required>{{ t('tickets.device_model') }}</Label>
+                        <Input id="device_model" v-model="form.device_model" />
+                        <InputError :message="form.errors.device_model" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_serial" :required="!form.device_serial_unknown">{{ t('tickets.device_serial') }}</Label>
+                        <Input id="device_serial" v-model="form.device_serial" class="font-mono" :disabled="form.device_serial_unknown" />
+                        <label class="flex items-center gap-2 text-sm">
+                            <input v-model="form.device_serial_unknown" type="checkbox" class="size-4 rounded border-input" />
+                            {{ t('tickets.device_serial_unknown') }}
+                        </label>
+                        <InputError :message="form.errors.device_serial" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_ip">{{ t('tickets.device_ip') }}</Label>
+                        <Input id="device_ip" v-model="form.device_ip" class="font-mono" placeholder="192.168.1.10" />
+                        <InputError :message="form.errors.device_ip" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="device_location">{{ t('tickets.device_location') }}</Label>
+                        <Input id="device_location" v-model="form.device_location" />
+                        <InputError :message="form.errors.device_location" />
+                    </div>
+                </fieldset>
+
                 <div class="space-y-2 sm:col-span-2">
                     <AttachmentList :attachments="attachments" :can-delete="true" />
-                    <AttachmentPicker v-model="form.attachments" :errors="form.errors" />
+                    <AttachmentPicker v-model="form.attachments" images :errors="form.errors" />
                 </div>
 
                 <div class="flex items-center gap-3 sm:col-span-2">

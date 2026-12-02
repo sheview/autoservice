@@ -114,8 +114,12 @@ it('attaches files to a ticket when it is opened, and lets the customer add more
     expect($ticket->getMedia('attachments')->pluck('file_name')->all())->toBe(['error-log.docx']);
 
     $this->actingAs($client)->post("/tickets/{$ticket->ulid}/attachments", ['attachments' => [attachmentPdf('photo-report.pdf')]])->assertSessionHasNoErrors();
+    // screenshots and photos too (JPG / PNG, 2 MB each)
+    $this->actingAs($client)->post("/tickets/{$ticket->ulid}/attachments", ['attachments' => [UploadedFile::fake()->image('screen.png')]])->assertSessionHasNoErrors();
+    $this->actingAs($client)->post("/tickets/{$ticket->ulid}/attachments", ['attachments' => [UploadedFile::fake()->image('big.jpg')->size(2049)]])
+        ->assertSessionHasErrors('attachments.0');
     $this->actingAs($client)->get("/tickets/{$ticket->ulid}")->assertInertia(fn (Assert $page) => $page
-        ->has('attachments', 2)
+        ->has('attachments', 3)
         ->where('can.deleteAttachments', false));
 
     // staff may delete; the customer may not
@@ -127,7 +131,7 @@ it('attaches files to a ticket when it is opened, and lets the customer add more
     $this->actingAs($this->admin)->post("/tickets/{$ticket->ulid}", [
         '_method' => 'put', 'title' => 'Printer', 'priority' => 'low', 'source' => 'portal', 'attachments' => [attachmentPdf('quote.pdf')],
     ])->assertSessionHasNoErrors();
-    expect($ticket->fresh()->getMedia('attachments')->pluck('file_name')->sort()->values()->all())->toBe(['photo-report.pdf', 'quote.pdf']);
+    expect($ticket->fresh()->getMedia('attachments')->pluck('file_name')->sort()->values()->all())->toBe(['photo-report.pdf', 'quote.pdf', 'screen.png']);
 });
 
 it('attaches files to a customer and a contract from their forms', function () {

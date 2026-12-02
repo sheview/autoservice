@@ -2,6 +2,7 @@
 import AttachmentPicker from '@/components/AttachmentPicker.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import ListThumb from '@/components/ListThumb.vue';
 import TicketTitlePicker from '@/components/TicketTitlePicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,6 +23,11 @@ interface AssetOption {
     customer_id: number | null;
     // Who uses it day to day: offered as the person reporting.
     used_by: string | null;
+    brand: string | null;
+    model: string | null;
+    serial_number: string | null;
+    // The main photo, small (search results only).
+    photo: string | null;
 }
 
 interface CoveringContract {
@@ -284,15 +290,18 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                                 :placeholder="t('tickets.asset_search_placeholder')"
                                 autocomplete="off"
                             />
-                            <ul v-if="assetSearch && assetOptions.length" class="max-h-56 divide-y overflow-y-auto rounded-md border text-sm">
-                                <li v-for="asset in assetOptions" :key="asset.id">
-                                    <button type="button" class="w-full px-3 py-1.5 text-left hover:bg-muted" @click="pickAsset(asset)">
+                            <!-- Like the item picker of an issue/loan request: photo, code and name, then what it is -->
+                            <ul v-if="assetSearch && assetOptions.length" class="max-h-96 divide-y overflow-y-auto rounded-md border text-sm">
+                                <li v-for="asset in assetOptions" :key="asset.id" class="flex items-center gap-3 px-3 py-2 hover:bg-muted/50">
+                                    <ListThumb :src="asset.photo" :alt="asset.name" />
+                                    <button type="button" class="min-w-0 flex-1 text-left" @click="pickAsset(asset)">
                                         <span class="font-mono text-xs">{{ asset.asset_code }}</span>
-                                        <span class="ml-2">{{ asset.name }}</span>
-                                        <span class="ml-2 text-xs text-muted-foreground">{{
-                                            [asset.category, asset.branch].filter(Boolean).join(' · ')
+                                        {{ asset.name }}
+                                        <span class="block truncate text-xs text-muted-foreground">{{
+                                            [asset.brand, asset.model, asset.serial_number, asset.category, asset.branch].filter(Boolean).join(' · ')
                                         }}</span>
                                     </button>
+                                    <Button type="button" size="sm" variant="outline" @click="pickAsset(asset)">{{ t('tickets.pick_asset') }}</Button>
                                 </li>
                             </ul>
                             <p v-else-if="assetSearch" class="text-xs text-muted-foreground">{{ t('common.no_results') }}</p>
@@ -395,7 +404,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
                     <div class="grid content-start gap-2 sm:col-span-2">
                         <Label>{{ t('attachments.title') }}</Label>
-                        <AttachmentPicker v-model="form.attachments" :errors="form.errors" />
+                        <AttachmentPicker v-model="form.attachments" images :errors="form.errors" />
                     </div>
                 </section>
 

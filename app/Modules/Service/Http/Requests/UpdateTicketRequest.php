@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Http\Requests;
 
 use App\Modules\Document\Support\Attachments;
+use App\Modules\Service\Actions\UpdateTicket;
 use App\Modules\Service\Models\Ticket;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -15,8 +16,24 @@ class UpdateTicketRequest extends FormRequest
         return $this->user()->can('update', $this->route('ticket'));
     }
 
+    protected function prepareForValidation(): void
+    {
+        // The device fields come only from the edit form of a ticket whose device is not in the system.
+        if ($this->has('device_name')) {
+            $this->merge(['device_serial_unknown' => $this->boolean('device_serial_unknown')]);
+        }
+    }
+
+    /** The ticket's device is not in the system: described by hand, and corrected here. */
+    private function unregistered(): bool
+    {
+        return $this->route('ticket')->asset_id === null;
+    }
+
     public function rules(): array
     {
+        $unregistered = $this->unregistered();
+
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:10000'],
@@ -24,7 +41,16 @@ class UpdateTicketRequest extends FormRequest
             'source' => ['required', Rule::in(Ticket::SOURCES)],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:50'],
-            ...Attachments::rules(),
+            // Only for a device not in the system (a registered one is edited on its asset); when sent,
+            // the same as when the ticket is opened.
+            'device_name' => ['sometimes', Rule::requiredIf($unregistered), 'nullable', 'string', 'max:255'],
+            'device_brand' => ['sometimes', Rule::requiredIf($unregistered), 'nullable', 'string', 'max:255'],
+            'device_model' => ['sometimes', Rule::requiredIf($unregistered), 'nullable', 'string', 'max:255'],
+            'device_serial' => ['sometimes', Rule::requiredIf($unregistered && ! $this->boolean('device_serial_unknown')), 'nullable', 'string', 'max:255'],
+            'device_serial_unknown' => ['sometimes', 'boolean'],
+            'device_location' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'device_ip' => ['sometimes', 'nullable', 'ip'],
+            ...Attachments::rules(images: true),
         ];
     }
 
@@ -36,7 +62,15 @@ class UpdateTicketRequest extends FormRequest
     /** @return array<string, mixed> the ticket fields, without the files */
     public function ticketData(): array
     {
-        return $this->safe()->except('attachments');
+        $data = $this->safe()->except('attachments');
+        if (! $this->unregistered()) {
+            return array_diff_key($data, array_flip(UpdateTicket::DEVICE_FIELDS));
+        }
+        if ($data['device_serial_unknown'] ?? false) {
+            $data['device_serial'] = null;
+        }
+
+        return $data;
     }
 
     /** @return list<UploadedFile> */

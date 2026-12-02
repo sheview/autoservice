@@ -10,12 +10,15 @@ use App\Modules\Service\Support\TicketSla;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Edits the details of an open ticket. A new priority takes that priority's SLA from the
+ * Edits the details of an open ticket, and its device when that is not in the system (described
+ * by hand when the ticket was opened). A new priority takes that priority's SLA from the
  * ticket's contract (as it covered the ticket when opened) and moves the due times.
  */
 class UpdateTicket
 {
-    public const FIELDS = ['title', 'description', 'priority', 'source', 'contact_name', 'contact_phone'];
+    public const DEVICE_FIELDS = ['device_name', 'device_brand', 'device_model', 'device_serial', 'device_serial_unknown', 'device_location', 'device_ip'];
+
+    public const FIELDS = ['title', 'description', 'priority', 'source', 'contact_name', 'contact_phone', ...self::DEVICE_FIELDS];
 
     public function __construct(
         private CoveringContracts $coveringContracts,
@@ -29,7 +32,9 @@ class UpdateTicket
     public function handle(Ticket $ticket, array $data, User $actor): Ticket
     {
         return DB::transaction(function () use ($ticket, $data, $actor) {
-            $ticket->fill(collect($data)->only(self::FIELDS)->all());
+            // A registered device's facts come from its asset: not changed here.
+            $fields = $ticket->asset_id === null ? self::FIELDS : array_diff(self::FIELDS, self::DEVICE_FIELDS);
+            $ticket->fill(collect($data)->only($fields)->all());
             $changed = array_keys($ticket->getDirty());
 
             if ($ticket->isDirty('priority') && $ticket->contract_id !== null) {

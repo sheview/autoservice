@@ -159,6 +159,12 @@ class Ticket extends Model implements HasMedia
      */
     public const PARTS_APPROVAL = 'parts_approval';
 
+    /** Screenshots and photos of the problem are attached too (JPG / PNG). */
+    public function attachmentsTakeImages(): bool
+    {
+        return true;
+    }
+
     public function registerMediaCollections(): void
     {
         $this->registerAttachmentCollection();

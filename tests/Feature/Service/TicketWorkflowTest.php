@@ -139,6 +139,34 @@ it('moves the due times when the priority changes', function () {
         ->and($ticket->events()->where('type', 'updated')->latest('id')->value('body'))->toBe('หัวข้อ, ความเร่งด่วน, ช่องทางแจ้ง');
 });
 
+it('corrects a device that is not in the system, and leaves a registered asset\'s alone', function () {
+    $device = ['device_name' => 'Print Laser', 'device_brand' => 'PANTUM', 'device_model' => 'CP2100DW', 'device_serial' => 'CSXV000QP', 'device_location' => 'ชั้น 2'];
+    $ticket = openTicket($this->helpdesk, $device + ['title' => 'Printer']);
+    $form = ['title' => 'Printer', 'priority' => 'medium', 'source' => 'phone'];
+
+    $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ulid}/edit")
+        ->assertInertia(fn (Assert $page) => $page->where('device.device_serial', 'CSXV000QP'));
+
+    // the same rules as when opened: name, brand and model; the serial unless unknown
+    $this->actingAs($this->helpdesk)->put("/tickets/{$ticket->ulid}", $form + ['device_name' => '', 'device_brand' => 'PANTUM', 'device_model' => 'X', 'device_serial' => ''])
+        ->assertSessionHasErrors(['device_name', 'device_serial']);
+
+    $this->actingAs($this->helpdesk)->put("/tickets/{$ticket->ulid}", $form + [
+        'device_name' => 'Print Laser สี', 'device_brand' => 'PANTUM', 'device_model' => 'CP2200DW', 'device_serial' => 'OLD',
+        'device_serial_unknown' => true, 'device_location' => 'ชั้น 3', 'device_ip' => '10.0.0.5',
+    ])->assertSessionHasNoErrors();
+    expect($ticket->fresh()->only(['device_name', 'device_model', 'device_serial', 'device_serial_unknown', 'device_location', 'device_ip']))->toBe([
+        'device_name' => 'Print Laser สี', 'device_model' => 'CP2200DW', 'device_serial' => null,
+        'device_serial_unknown' => true, 'device_location' => 'ชั้น 3', 'device_ip' => '10.0.0.5',
+    ]);
+
+    // a registered asset: no device form, and typed device facts are ignored
+    $this->actingAs($this->helpdesk)->get("/tickets/{$this->ticket->ulid}/edit")->assertInertia(fn (Assert $page) => $page->where('device', null));
+    $this->actingAs($this->helpdesk)->put("/tickets/{$this->ticket->ulid}", ['title' => 'X', 'priority' => 'high', 'source' => 'phone', 'device_name' => 'Hacked'])
+        ->assertSessionHasNoErrors();
+    expect($this->ticket->fresh()->device_name)->not->toBe('Hacked');
+});
+
 it('adds comments and internal notes', function () {
     $this->actingAs($this->helpdesk)->post("/tickets/{$this->ticket->ulid}/comments", ['body' => 'โทรหาลูกค้าแล้ว', 'is_internal' => true])
         ->assertSessionHasNoErrors();

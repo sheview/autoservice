@@ -4,6 +4,7 @@ use App\Modules\Identity\Models\User;
 use App\Modules\Service\Models\Holiday;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Tenancy\Models\Branch;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -138,7 +139,12 @@ it('fills the form from an asset and offers its covering contracts', function ()
             ->where('assignees', fn ($users) => collect($users)->pluck('name')->contains('Tech One')));
 
     $this->actingAs($this->helpdesk)->get("/tickets/create?customer_id={$this->customer->id}&asset_search={$this->asset->asset_code}")
-        ->assertInertia(fn (Assert $page) => $page->where('assetOptions.0.id', $this->asset->id));
+        ->assertInertia(fn (Assert $page) => $page->where('assetOptions.0.id', $this->asset->id)->where('assetOptions.0.photo', null));
+
+    // with its photo, small, as in the issue/loan item picker
+    $this->asset->addMedia(UploadedFile::fake()->image('front.jpg'))->withCustomProperties(['slot' => 0])->toMediaCollection('photos');
+    $this->actingAs($this->helpdesk)->get("/tickets/create?customer_id={$this->customer->id}&asset_search={$this->asset->asset_code}")
+        ->assertInertia(fn (Assert $page) => $page->where('assetOptions.0.photo', fn ($url) => str_starts_with($url, route('asset.assets.photos.show', [$this->asset, 0]).'?thumb=1')));
 });
 
 it('shows the tickets of an asset on the asset page', function () {

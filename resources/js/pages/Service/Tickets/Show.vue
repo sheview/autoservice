@@ -579,6 +579,7 @@ const stepBar = computed(() => {
                     <AttachmentList
                         :attachments="attachments"
                         :can-delete="can.deleteAttachments"
+                        images
                         :upload-url="can.comment ? route('service.tickets.attachments.store', ticket.ulid) : null"
                     />
 

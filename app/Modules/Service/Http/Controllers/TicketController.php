@@ -134,6 +134,7 @@ class TicketController extends Controller
                 'customer_id' => $customerId,
                 'search' => $assetSearch,
                 'limit' => 20,
+                'photos' => true,
             ], fn ($value) => $value !== null)),
             // A customer account does not choose the contract (OpenTicket picks the covering one).
             'contracts' => fn () => $this->modules->enabled('contract') && $user->customer_id === null
@@ -372,6 +373,8 @@ class TicketController extends Controller
 
         return Inertia::render('Service/Tickets/Edit', [
             'ticket' => $ticket->only(['ulid', 'ticket_no', 'title', 'description', 'priority', 'source', 'contact_name', 'contact_phone']),
+            // A device not in the system is corrected here; a registered one on its asset.
+            'device' => $ticket->asset_id === null ? $ticket->only(UpdateTicket::DEVICE_FIELDS) : null,
             'attachments' => $this->attachments($ticket),
             'outOfContract' => $ticket->contract_id === null,
             'priorities' => Ticket::PRIORITIES,
