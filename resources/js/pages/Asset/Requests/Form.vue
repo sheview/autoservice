@@ -382,7 +382,6 @@ const newSheets = ref<File[]>([]);
 const sheetError = ref('');
 const hasTicket = computed(() => lines.value.some((line) => line.about.ticket?.id));
 const sheetCount = computed(() => keptSheets.value.length + newSheets.value.length);
-const hasReference = computed(() => hasTicket.value || sheetCount.value > 0);
 const addSheets = async (event: Event) => {
     const input = event.target as HTMLInputElement;
     const chosen = Array.from(input.files ?? []);
@@ -731,9 +730,9 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                 </div>
             </section>
 
-            <!-- The job sheet: a ticket on a line, or its paper attached (PDF or photo) -->
-            <section class="space-y-2 rounded-md border p-4" :class="hasReference ? '' : 'border-amber-300 dark:border-amber-800'">
-                <h3 class="text-sm font-semibold">{{ t('requests.work_order_title') }} <span class="text-red-600">*</span></h3>
+            <!-- The job sheet, optional: its paper attached (PDF or photo) -->
+            <section class="space-y-2 rounded-md border p-4">
+                <h3 class="text-sm font-semibold">{{ t('requests.work_order_title') }}</h3>
                 <p v-if="hasTicket" class="flex items-center gap-1 text-sm text-green-700 dark:text-green-400">
                     <Check class="h-4 w-4" />{{ t('requests.work_order_has_ticket') }}
                 </p>

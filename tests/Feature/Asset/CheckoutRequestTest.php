@@ -541,11 +541,16 @@ it('shows on the asset list who uses each asset and who has it out on a form unt
     expect($row()['holders'])->toBe([]);
 });
 
-it('sends a request only with a ticket on a line or its paper job sheet (PDF or photo), a draft either way', function () {
+it('sends a request with or without a ticket or a paper job sheet (PDF or photo)', function () {
     $loan = fn () => ($this->asset)($this->notebook, ['checkout_type' => 'loan', 'due_return_date' => '2026-10-15']);
 
-    // neither: kept as a draft, not sent
-    ($this->send)([$loan()], ['work_orders' => []])->assertSessionHasErrors('work_orders');
+    // neither: sent all the same (a cable from the lot, the notebook is for below)
+    ($this->send)([($this->asset)($this->cables, ['qty' => 1, 'checkout_type' => 'loan', 'due_return_date' => '2026-10-15'])], ['work_orders' => []])
+        ->assertSessionHasNoErrors();
+    expect(CheckoutRequest::latest('id')->first()->status)->not->toBe('draft');
+
+    // a draft, then sent with the paper job sheet
+    ($this->send)([$loan()], ['submit' => false, 'work_orders' => []])->assertSessionHasNoErrors();
     $draft = CheckoutRequest::latest('id')->first();
     expect($draft->status)->toBe('draft');
 
@@ -572,13 +577,14 @@ it('sends a request only with a ticket on a line or its paper job sheet (PDF or 
     ($this->send)([$cable() + ['ticket_id' => $this->ticket->id]], ['work_orders' => []])->assertSessionHasNoErrors();
     expect(CheckoutRequest::latest('id')->first()->status)->not->toBe('draft');
 
-    // a draft that drops its only sheet cannot be sent
+    // a draft that drops its only sheet is sent too
     ($this->send)([$cable()], ['submit' => false])->assertSessionHasNoErrors();
     $second = CheckoutRequest::latest('id')->first();
     $sheet = $second->getFirstMedia(CheckoutRequest::WORK_ORDERS);
     $this->actingAs($this->desk)->put("/checkout-requests/{$second->ulid}", [
         'borrower_user_id' => $this->staff->id, 'submit' => true, 'items' => [$cable()], 'remove_work_orders' => [$sheet->id],
-    ])->assertSessionHasErrors('work_orders');
+    ])->assertSessionHasNoErrors();
+    expect($second->fresh()->status)->not->toBe('draft');
     expect($second->fresh()->getMedia(CheckoutRequest::WORK_ORDERS))->toHaveCount(0);
 });
 
