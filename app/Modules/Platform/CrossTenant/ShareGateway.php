@@ -4,6 +4,7 @@ namespace App\Modules\Platform\CrossTenant;
 
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Models\TenantShare;
+use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Tenancy\Models\Tenant;
 use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Support\Collection;
@@ -12,7 +13,8 @@ use Illuminate\Support\Collection;
  * The only door into another company's data. A user working in company A may use an ability
  * (parts.view, ...) on company B when a share A -> B is active, not expired, holds the ability
  * and lists one of the user's roles in their own (home) company — a company role, or a central
- * role for platform staff working inside A — or names the user. Customer accounts never pass.
+ * role for platform staff working inside A — or names the user. The superadmin working inside A
+ * (full access) passes every share of A, as they pass every check inside A. Customer accounts never pass.
  *
  * run() switches the tenant context to B for the callback only, so B's row level security
  * applies as usual: the callback reads B's data as B, and nothing else of B's leaks.
@@ -20,7 +22,7 @@ use Illuminate\Support\Collection;
  */
 class ShareGateway
 {
-    public function __construct(private TenantContext $context) {}
+    public function __construct(private TenantContext $context, private Impersonation $impersonation) {}
 
     /**
      * The companies the user may reach with the ability from the company they work in now.
@@ -60,7 +62,8 @@ class ShareGateway
         if ($from === null || $user->customer_id !== null) {
             return collect();
         }
-        $roles = $this->homeRoles($user);
+        $everyShare = $this->impersonation->actingAs($user) && $this->impersonation->fullAccess();
+        $roles = $everyShare ? [] : $this->homeRoles($user);
 
         return TenantShare::query()
             ->with('toTenant')
@@ -69,7 +72,8 @@ class ShareGateway
             ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
             ->whereJsonContains('abilities', $ability)
             ->get()
-            ->filter(fn (TenantShare $share) => array_intersect($share->roles, $roles) !== []
+            ->filter(fn (TenantShare $share) => $everyShare
+                || array_intersect($share->roles, $roles) !== []
                 || in_array((int) $user->id, array_map('intval', $share->user_ids), true))
             ->filter(fn (TenantShare $share) => $share->toTenant !== null && ! $share->toTenant->is_platform)
             ->values();

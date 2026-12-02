@@ -122,6 +122,19 @@ it('lets central technicians use the share of the company they work in', functio
     ($this->search)($this->centralTech)->assertInertia(fn (Assert $page) => $page->where('results.0.rows.0.code', 'SFP-01'));
 });
 
+it('lets the superadmin working inside a company use every share of that company', function () {
+    ($this->share)(['activate' => true, 'roles' => ['technician']]);
+
+    $this->actingAs($this->superadmin)->post("/platform/impersonation/{$this->a->ulid}");
+    ($this->search)($this->superadmin)->assertInertia(fn (Assert $page) => $page->where('results.0.rows.0.code', 'SFP-01'));
+    expect(collect($this->actingAs($this->superadmin)->get('/dashboard')->viewData('page')['props']['navigation'])->pluck('title'))
+        ->toContain('ค้นของบริษัทอื่น');
+
+    // inside a company the share is not for: nothing
+    $this->actingAs($this->superadmin)->post("/platform/impersonation/{$this->c->ulid}");
+    ($this->search)($this->superadmin)->assertInertia(fn (Assert $page) => $page->where('companies', []));
+});
+
 it('keeps sharing settings to the superadmin and customer accounts out', function () {
     $this->actingAs($this->adminA)->put("/platform/tenants/{$this->b->ulid}/shares/{$this->a->ulid}", [
         'abilities' => ['parts.view'], 'roles' => ['technician'], 'activate' => true,
