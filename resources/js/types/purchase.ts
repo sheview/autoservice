@@ -1,3 +1,5 @@
+import type { PartsApproval } from '@/components/PartsApprovals.vue';
+
 // A purchase request as the server sends it (App\Modules\Inventory\Support\PurchaseRequestRow).
 export type PurchaseStatus =
     | 'pending'
@@ -56,6 +58,8 @@ export interface PurchaseRequestRow {
     replaced_serial: string | null;
     // Its own page.
     ticket?: { id: number; ulid: string; ticket_no: string; title: string; customer_id: number | null } | null;
+    // The customer's approvals of parts to change on the job it is for (request page).
+    parts_approvals?: PartsApproval[];
     replaced_photo_url?: string | null;
 }
 

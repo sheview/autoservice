@@ -44,6 +44,7 @@ Route::middleware(['auth', 'verified', 'module:service'])->name('service.')->gro
     Route::post('tickets/{ticket}/tracking-token', [TicketActionController::class, 'trackingToken'])->name('tickets.tracking-token');
     // Links to work on the job without an account (outside technicians, the customer's sign-off).
     Route::post('tickets/{ticket}/field-links', [TicketFieldLinkController::class, 'store'])->name('tickets.field-links.store');
+    Route::post('tickets/{ticket}/field-form', [TicketFieldLinkController::class, 'own'])->name('tickets.field-form');
     Route::post('tickets/{ticket}/field-links/{link}/revoke', [TicketFieldLinkController::class, 'revoke'])->whereNumber('link')->name('tickets.field-links.revoke');
     Route::post('tickets/{ticket}/field-review', [TicketFieldLinkController::class, 'review'])->name('tickets.field-review');
     Route::post('tickets/{ticket}/appointment', [TicketActionController::class, 'appointment'])->name('tickets.appointment');
@@ -87,6 +88,8 @@ Route::get('job/{token}', [FieldLinkController::class, 'showOnHost'])->middlewar
 Route::get('t/{code}/job/{token}', [FieldLinkController::class, 'showOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.path');
 Route::post('job/{token}', [FieldLinkController::class, 'submitOnHost'])->middleware('throttle:track-link')->name('service.field-link.submit');
 Route::post('t/{code}/job/{token}', [FieldLinkController::class, 'submitOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.submit.path');
+Route::post('job/{token}/parts-approval', [FieldLinkController::class, 'approvePartsOnHost'])->middleware('throttle:track-link')->name('service.field-link.parts-approval');
+Route::post('t/{code}/job/{token}/parts-approval', [FieldLinkController::class, 'approvePartsOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.parts-approval.path');
 Route::get('job/{token}/print', [FieldLinkController::class, 'printOnHost'])->middleware('throttle:track-link')->name('service.field-link.print');
 Route::get('t/{code}/job/{token}/print', [FieldLinkController::class, 'printOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.print.path');
 Route::get('job/{token}/claim-form', [FieldLinkController::class, 'claimFormOnHost'])->middleware('throttle:track-link')->name('service.field-link.claim-form');

@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Platform\Actions\SaveAlertSettings;
 use App\Modules\Platform\Jobs\DeliverAlert;
 use App\Modules\Platform\Support\Modules;
@@ -196,6 +198,138 @@ it('works for that ticket only, until revoked, expired or the job is closed', fu
     $fresh = ($this->link)();
     $this->travel(4)->days();
     $this->post("/t/001/job/{$fresh->token}", ['note' => 'x'])->assertSessionHasErrors('link');
+});
+
+it('lets our own technician open the on-site form from the ticket page, in their name, and send the work', function () {
+    $this->actingAs($this->tech)->get("/tickets/{$this->ticket->ulid}")->assertInertia(fn (Assert $page) => $page->where('can.fieldForm', true));
+
+    $this->actingAs($this->tech)->post("/tickets/{$this->ticket->ulid}/field-form", [], ['X-Inertia' => 'true'])->assertStatus(409);
+    $link = TicketFieldLink::sole();
+    expect($link->only(['mode', 'holder_name', 'holder_company', 'created_by_name']))
+        ->toBe(['mode' => 'staff', 'holder_name' => 'Tech One', 'holder_company' => $this->tenant->name, 'created_by_name' => 'Tech One'])
+        ->and($link->expires_at->isSameDay(now()->addDay()))->toBeTrue();
+
+    // Pressed again the same day: the same link, not one more.
+    $this->actingAs($this->tech)->post("/tickets/{$this->ticket->ulid}/field-form")
+        ->assertRedirect("http://localhost/t/001/job/{$link->token}");
+    expect(TicketFieldLink::count())->toBe(1);
+    auth()->logout();
+
+    $this->get("/t/001/job/{$link->token}")->assertInertia(fn (Assert $page) => $page
+        ->where('page.link.mode', 'staff')->where('page.presets.symptom', fn ($list) => count($list) > 0)
+        ->where('page.claim_form', false)
+        ->where('page.ticket_url', route('service.tickets.show', $this->ticket)));
+    $this->post("/t/001/job/{$link->token}", [
+        'solutions' => ['เปลี่ยนลูกยาง'], 'signer_name' => 'Khun Customer', 'tech_signature' => $this->signature, 'signature' => $this->signature,
+    ])->assertSessionHasNoErrors();
+
+    $ticket = $this->ticket->fresh();
+    expect($ticket->cause)->toContain('เปลี่ยนลูกยาง')
+        ->and($ticket->approver_name)->toBe('Khun Customer')
+        ->and($ticket->getFirstMedia(Ticket::TECH_SIGNATURE)->getCustomProperty('signer'))->toBe('Tech One');
+
+    // Not for whoever may not change the ticket.
+    $this->actingAs(userWithRole('technician'))->post("/tickets/{$this->ticket->ulid}/field-form")->assertForbidden();
+});
+
+it('takes the customer\'s approval of parts to change before the repair, shown on the ticket and its issue requests', function () {
+    $link = ($this->link)();
+    $url = "/t/001/job/{$link->token}/parts-approval";
+
+    $this->post($url, ['parts' => 'SSD 512GB', 'signer_name' => 'Khun Customer'])->assertSessionHasErrors('signature');
+    $this->post($url, ['parts' => 'SSD 512GB 1 ลูก', 'reason' => 'ฮาร์ดดิสก์เสีย', 'signer_name' => 'Khun Customer', 'signature' => $this->signature])
+        ->assertSessionHasNoErrors();
+
+    $media = $this->ticket->fresh()->getMedia(Ticket::PARTS_APPROVAL)->sole();
+    expect($media->getCustomProperty('parts'))->toBe('SSD 512GB 1 ลูก')
+        ->and($media->getCustomProperty('reason'))->toBe('ฮาร์ดดิสก์เสีย')
+        ->and($media->getCustomProperty('signer'))->toBe('Khun Customer')
+        ->and($media->getCustomProperty('technician'))->toBe('ช่างสมชาย')
+        ->and($this->ticket->fresh()->status)->toBe(Ticket::STATUS_ASSIGNED)
+        ->and($this->ticket->events()->latest('id')->first()->body)->toContain('SSD 512GB');
+
+    $this->get("/t/001/job/{$link->token}")->assertInertia(fn (Assert $page) => $page
+        ->where('page.parts_approvals.0.parts', 'SSD 512GB 1 ลูก')->where('page.parts_approvals.0.signer', 'Khun Customer'));
+    $this->actingAs($this->helpdesk)->get("/tickets/{$this->ticket->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('partsApprovals.0.parts', 'SSD 512GB 1 ลูก')
+        ->where('partsApprovals.0.url', route('service.tickets.media', [$this->ticket, $media->id])));
+    $this->actingAs($this->helpdesk)->get(route('service.tickets.media', [$this->ticket, $media->id]))->assertOk();
+
+    // The issue request for the job carries it, for whoever hands the parts out.
+    $ssd = createPart(['code' => 'SSD512', 'name' => 'SSD 512GB', 'unit' => 'ลูก'], stock: 3);
+    $this->actingAs($this->helpdesk)->post('/checkout-requests', [
+        'borrower_user_id' => $this->tech->id, 'purpose' => 'เปลี่ยน SSD', 'needed_by' => now()->addDays(2)->toDateString(), 'submit' => true,
+        'ticket_id' => $this->ticket->id,
+        'items' => [['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'part', 'part_id' => $ssd->id, 'qty' => 1]],
+    ])->assertSessionHasNoErrors();
+    $request = CheckoutRequest::sole();
+    $this->actingAs($this->helpdesk)->get("/checkout-requests/{$request->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('request.parts_approvals.0.parts', 'SSD 512GB 1 ลูก')
+        ->where('request.parts_approvals.0.ticket_no', $this->ticket->ticket_no)
+        ->where('request.parts_approvals.0.signer', 'Khun Customer'));
+    auth()->logout();
+
+    // A sign-only link does not take it.
+    $sign = ($this->link)('sign');
+    $this->post("/t/001/job/{$sign->token}/parts-approval", ['parts' => 'x', 'signer_name' => 'y', 'signature' => $this->signature])
+        ->assertSessionHasErrors('link');
+    expect($this->ticket->fresh()->getMedia(Ticket::PARTS_APPROVAL))->toHaveCount(1);
+});
+
+it('sends the customer a link to approve the parts the technician wrote, answered once, shown on the purchase request', function () {
+    $url = "/tickets/{$this->ticket->ulid}/field-links";
+    $this->actingAs($this->tech)->post($url, ['mode' => 'parts', 'holder_name' => 'Khun Customer', 'holder_company' => 'ลูกค้า', 'holder_phone' => '0811111111'])
+        ->assertSessionHasErrors('parts_request');
+    $this->actingAs($this->tech)->post($url, [
+        'mode' => 'parts', 'holder_name' => 'Khun Customer', 'holder_company' => 'ลูกค้า', 'holder_phone' => '0811111111',
+        'parts_request' => 'พาวเวอร์ซัพพลาย 1 ตัว', 'parts_reason' => 'ไฟไม่เข้า',
+    ])->assertSessionHasNoErrors();
+    auth()->logout();
+    $link = TicketFieldLink::sole();
+    expect($link->only(['mode', 'parts_request', 'parts_reason']))->toBe(['mode' => 'parts', 'parts_request' => 'พาวเวอร์ซัพพลาย 1 ตัว', 'parts_reason' => 'ไฟไม่เข้า']);
+
+    $this->get("/t/001/job/{$link->token}")->assertInertia(fn (Assert $page) => $page
+        ->where('page.link.mode', 'parts')->where('page.link.parts_request', 'พาวเวอร์ซัพพลาย 1 ตัว')
+        ->where('page.link.created_by_name', 'Tech One')->where('page.presets', null));
+    // It never signs off the job.
+    $this->post("/t/001/job/{$link->token}", ['signer_name' => 'Khun Customer', 'signature' => $this->signature])->assertSessionHasErrors('link');
+
+    // What the customer posts as the parts is ignored: they approve what the technician wrote.
+    $this->post("/t/001/job/{$link->token}/parts-approval", ['parts' => 'อย่างอื่น', 'signer_name' => 'Khun Customer', 'signature' => $this->signature])
+        ->assertSessionHasNoErrors();
+    $media = $this->ticket->fresh()->getMedia(Ticket::PARTS_APPROVAL)->sole();
+    expect($media->getCustomProperty('parts'))->toBe('พาวเวอร์ซัพพลาย 1 ตัว')
+        ->and($media->getCustomProperty('reason'))->toBe('ไฟไม่เข้า')
+        ->and($media->getCustomProperty('technician'))->toBe('Tech One')
+        ->and($this->ticket->fresh()->approver_name)->toBeNull()
+        ->and($this->ticket->fresh()->getFirstMedia(Ticket::SIGNATURE))->toBeNull();
+
+    // Once only: more parts need another link.
+    $this->post("/t/001/job/{$link->token}/parts-approval", ['signer_name' => 'Khun Customer', 'signature' => $this->signature])
+        ->assertSessionHasErrors('link');
+    expect($this->ticket->fresh()->getMedia(Ticket::PARTS_APPROVAL))->toHaveCount(1);
+
+    // Purchasing sees it on a purchase request for the job.
+    $this->actingAs($this->helpdesk)->post('/purchase-requests', [
+        'item_name' => 'Power supply 500W', 'quantity' => 1, 'unit' => 'ตัว', 'purpose' => 'delivery', 'for_internal' => true,
+        'links' => ['https://shop.example.com/psu'], 'needed_by' => now()->addWeek()->toDateString(),
+        'ticket_id' => $this->ticket->id, 'reason' => 'เปลี่ยนให้ลูกค้า',
+    ])->assertSessionHasNoErrors();
+    $pr = PurchaseRequest::sole();
+    expect($pr->ticket_id)->toBe($this->ticket->id);
+    $this->actingAs($this->helpdesk)->get("/purchase-requests/{$pr->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('request.parts_approvals.0.parts', 'พาวเวอร์ซัพพลาย 1 ตัว')
+        ->where('request.parts_approvals.0.signer', 'Khun Customer'));
+});
+
+it('keeps parts approvals to the company of the link', function () {
+    $link = ($this->link)();
+    $other = createTenant('other');
+    CompanyCodes::forget();
+
+    $this->post('/t/'.$other->fresh()->company_code."/job/{$link->token}/parts-approval", ['parts' => 'x', 'signer_name' => 'y', 'signature' => $this->signature])
+        ->assertNotFound();
+    expect($this->ticket->fresh()->getMedia(Ticket::PARTS_APPROVAL))->toHaveCount(0);
 });
 
 it('gives the outside technician the repair fee claim form, with their name and the job on it', function () {

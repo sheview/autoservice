@@ -35,10 +35,11 @@ class SubmitFieldReport
      */
     public function handle(TicketFieldLink $link, array $data, array $files = []): Ticket
     {
-        if (! $link->usable()) {
+        // A "parts" link only approves the parts (ApprovePartsChange), never signs off the job.
+        if (! $link->usable() || $link->mode === TicketFieldLink::MODE_PARTS) {
             throw ValidationException::withMessages(['link' => __('service.field_links.unusable')]);
         }
-        $work = $link->mode === TicketFieldLink::MODE_WORK;
+        $work = $link->isWork();
         $signature = filled($data['signature'] ?? null);
         $sheet = $work ? ($files['signed_sheet'] ?? null) : null;
 

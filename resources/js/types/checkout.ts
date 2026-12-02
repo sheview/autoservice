@@ -1,3 +1,5 @@
+import type { PartsApproval } from '@/components/PartsApprovals.vue';
+
 export type CheckoutRequestStatus = 'draft' | 'pending' | 'approved' | 'partial' | 'fulfilled' | 'closed' | 'rejected' | 'cancelled';
 
 export type CheckoutLineStatus = 'pending' | 'approved' | 'partial' | 'fulfilled' | 'backordered' | 'rejected' | 'cancelled';
@@ -103,6 +105,8 @@ export interface CheckoutRequestRow {
     items: CheckoutLineRow[];
     // The paper job sheets attached (PDF or photo), when there is no ticket in the system (request and draft pages).
     work_orders?: { id: number; name: string; mime: string; size: number; url: string }[];
+    // The customers' approvals of parts to change on the jobs it is for (request page).
+    parts_approvals?: PartsApproval[];
     // The request page.
     ticket?: CheckoutTicketOption | null;
     contract?: { id: number; contract_no: string; title: string } | null;

@@ -7,6 +7,7 @@ use App\Modules\Document\Actions\RenderPdf;
 use App\Modules\Document\Exceptions\PdfUnavailable;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\PublicLookupGuard;
+use App\Modules\Service\Actions\ApprovePartsChange;
 use App\Modules\Service\Actions\FieldLinkByToken;
 use App\Modules\Service\Actions\RepairClaimSheet;
 use App\Modules\Service\Actions\RepairPresetList;
@@ -58,6 +59,16 @@ class FieldLinkController extends Controller
         return $this->submit($request, CompanyCodes::tenant($code), $token, $submit);
     }
 
+    public function approvePartsOnHost(Request $request, PublicTenant $publicTenant, string $token, ApprovePartsChange $approve): RedirectResponse
+    {
+        return $this->approveParts($request, $publicTenant->resolve(), $token, $approve);
+    }
+
+    public function approvePartsOnPath(Request $request, string $code, string $token, ApprovePartsChange $approve): RedirectResponse
+    {
+        return $this->approveParts($request, CompanyCodes::tenant($code), $token, $approve);
+    }
+
     public function printOnHost(PublicTenant $publicTenant, string $token, TicketSheet $sheet): Response
     {
         return $this->print($publicTenant->resolve(), $token, $sheet);
@@ -97,16 +108,24 @@ class FieldLinkController extends Controller
             return [
                 'company' => $job['company'],
                 'link' => [
-                    ...$link->only(['mode', 'holder_name', 'holder_company']),
+                    ...$link->only(['mode', 'holder_name', 'holder_company', 'parts_request', 'parts_reason', 'created_by_name']),
                     'usable' => $link->usable(),
                     'expires_at' => $link->expires_at->toIso8601String(),
                     'submitted_at' => $link->submitted_at?->toIso8601String(),
                 ],
                 'ticket' => collect($job['ticket'])->only(['ticket_no', 'title', 'description', 'status', 'customer', 'contact_name', 'contact_phone', 'device', 'branch', 'report'])->all(),
                 'signature' => $job['signature'] ? ['signer' => $job['signature']['signer'], 'signed_at' => $job['signature']['signed_at']] : null,
-                'presets' => $link->mode === TicketFieldLink::MODE_WORK ? $presets->handle() : null,
-                // The repair fee claim form to download: only companies that switched it on.
+                'presets' => $link->isWork() ? $presets->handle() : null,
+                // The repair fee claim form to download: outside technicians of companies that switched it on.
                 'claim_form' => $claimForm && $link->mode === TicketFieldLink::MODE_WORK,
+                // The customer's approvals of parts to change, signed already on this job (no pictures).
+                'parts_approvals' => $link->isWork() || $link->mode === TicketFieldLink::MODE_PARTS ? $link->ticket->getMedia(Ticket::PARTS_APPROVAL)->map(fn ($m) => [
+                    'parts' => $m->getCustomProperty('parts'),
+                    'signer' => $m->getCustomProperty('signer'),
+                    'signed_at' => $m->getCustomProperty('signed_at'),
+                ])->values() : [],
+                // Our own technician goes back to the ticket (signed in) when done.
+                'ticket_url' => $link->mode === TicketFieldLink::MODE_STAFF ? route('service.tickets.show', $link->ticket) : null,
             ];
         });
         if ($page === null) {
@@ -150,6 +169,27 @@ class FieldLinkController extends Controller
         });
 
         return back()->with('success', __('service.field_links.sent'));
+    }
+
+    /** Before the repair: the customer signs on the screen to approve the parts to change. */
+    private function approveParts(Request $request, ?Tenant $tenant, string $token, ApprovePartsChange $approve): RedirectResponse
+    {
+        abort_unless($this->usable($tenant), 404);
+        $data = $request->validate([
+            // Typed on the on-site form; a "parts" link carries its own.
+            'parts' => ['nullable', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'signer_name' => ['required', 'string', 'max:255'],
+            'signature' => ['required', 'string', 'starts_with:data:image/png;base64,', 'max:400000'],
+        ], [], __('service.parts_approval.fields'));
+
+        $this->context->run($tenant, function () use ($token, $data, $approve) {
+            $link = $this->find->handle($token);
+            abort_if($link === null, 404);
+            $approve->handle($link, $data);
+        });
+
+        return back()->with('success', __('service.parts_approval.sent'));
     }
 
     /** The job sheet to print and have the customer sign on paper (as the helpdesk prints it). */

@@ -152,11 +152,19 @@ class Ticket extends Model implements HasMedia
     /** The technician's signature on the screen (through a ticket's link), signed before the customer. */
     public const TECH_SIGNATURE = 'tech_signature';
 
+    /**
+     * The customer's signature approving parts to be changed, before the repair (one per approval;
+     * custom properties: parts, reason, signer, signed_at, technician, by). What the parts are
+     * drawn from stock on.
+     */
+    public const PARTS_APPROVAL = 'parts_approval';
+
     public function registerMediaCollections(): void
     {
         $this->registerAttachmentCollection();
         $this->addMediaCollection(self::PHOTOS)->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp']);
         $this->addMediaCollection(self::SIGNATURE)->singleFile()->acceptsMimeTypes(['image/png']);
         $this->addMediaCollection(self::TECH_SIGNATURE)->singleFile()->acceptsMimeTypes(['image/png']);
+        $this->addMediaCollection(self::PARTS_APPROVAL)->acceptsMimeTypes(['image/png']);
     }
 }

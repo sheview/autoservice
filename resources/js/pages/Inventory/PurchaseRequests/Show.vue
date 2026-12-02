@@ -2,6 +2,7 @@
 import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import PartsApprovals from '@/components/PartsApprovals.vue';
 import PurchaseStatusBadge from '@/components/PurchaseStatusBadge.vue';
 import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
 import SerialInputs from '@/components/SerialInputs.vue';
@@ -466,6 +467,9 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                     <dd class="whitespace-pre-line">{{ request.reason }}</dd>
                 </div>
             </dl>
+
+            <!-- What the customer approved to change on the job, signed (for purchasing to see) -->
+            <PartsApprovals v-if="request.parts_approvals?.length" :approvals="request.parts_approvals" show-ticket />
 
             <!-- Deliveries, and what each became -->
             <section v-if="receipts.length || can.receive" class="space-y-2">

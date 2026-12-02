@@ -40,6 +40,7 @@ use App\Modules\Inventory\Actions\PurchaseRequestLabels;
 use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\Support\ItemPurpose;
 use App\Modules\Platform\Support\Modules;
+use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\TicketsForCheckout;
 use App\Modules\Tenancy\Support\CompanyProfile;
 use App\Modules\Tenancy\Support\TenantContext;
@@ -156,6 +157,8 @@ class CheckoutRequestController extends Controller
                 ? (app(ContractLabels::class)->handle([$checkout->contract_id])[$checkout->contract_id] ?? null) : null,
         ], $purchases, $onHand, $tickets, $this->contractsOf($checkout));
         $row['work_orders'] = $this->workOrders($checkout);
+        // The customers' approvals of parts to change on the jobs it is for (Service module).
+        $row['parts_approvals'] = $tickets !== [] ? app(PartsApprovalsOfTickets::class)->handle(array_keys($tickets), $user) : [];
         $row['items'] = collect($row['items'])->map(fn (array $item) => [
             ...$item,
             'fulfillments' => $checkout->items->firstWhere('id', $item['id'])->fulfillments

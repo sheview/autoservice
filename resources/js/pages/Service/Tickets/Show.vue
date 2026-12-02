@@ -2,6 +2,7 @@
 import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import PartsApprovals, { type PartsApproval } from '@/components/PartsApprovals.vue';
 import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
 import SharedRequestList, { type SharedRequestRow } from '@/components/SharedRequestList.vue';
 import SlaBadge from '@/components/SlaBadge.vue';
@@ -24,7 +25,7 @@ import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import type { CheckoutRequestRow } from '@/types/checkout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CircleCheck, Printer } from 'lucide-vue-next';
+import { CircleCheck, Printer, Smartphone } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 interface TicketDetail {
@@ -157,10 +158,12 @@ const props = defineProps<{
     photos: { url: string; stage: string | null }[];
     signature: { url: string; signer: string | null } | null;
     techSignature: { url: string; signer: string | null } | null;
+    partsApprovals: PartsApproval[];
     askOthersUrl: string | null;
     ipChoices?: { key: string; ip: string; cidr: string; status: string; hostname: string | null }[];
     can: {
         update: boolean;
+        fieldForm: boolean;
         comment: boolean;
         internalNotes: boolean;
         deleteAttachments: boolean;
@@ -235,6 +238,10 @@ const report = useForm({
     approver_name: props.ticket.report?.approver_name ?? '',
 });
 const saveReport = () => report.post(route('service.tickets.report', props.ticket.ulid), { preserveScroll: true });
+
+// --- on-site form for our own technician (opens the job's form in their name) -----
+const ownForm = useForm({});
+const openOwnForm = () => ownForm.post(route('service.tickets.field-form', props.ticket.ulid), { preserveScroll: true });
 
 const deviceFacts = computed(() => {
     const device = props.ticket.device;
@@ -477,6 +484,18 @@ const stepBar = computed(() => {
                     <TicketIpPanel v-if="ip" :ticket-ulid="ticket.ulid" :ip="ip" :choices="ipChoices" />
 
                     <TicketReviewPanel v-if="review" :ticket-ulid="ticket.ulid" :review="review" />
+                    <!-- Our own technician: the on-site form (parts approval, work, sign-off) on this phone or computer -->
+                    <section
+                        v-if="can.fieldForm"
+                        class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-violet-200 bg-violet-50/60 p-4 dark:border-violet-900 dark:bg-violet-950/40"
+                    >
+                        <p class="min-w-0 flex-1 text-xs text-muted-foreground">{{ t('field_links.own_form_hint') }}</p>
+                        <Button :disabled="ownForm.processing" @click="openOwnForm"
+                            ><Smartphone class="size-4" />{{ t('field_links.own_form') }}</Button
+                        >
+                        <InputError class="w-full" :message="(ownForm.errors as Record<string, string>).field_form" />
+                    </section>
+                    <PartsApprovals :approvals="partsApprovals" />
                     <TicketFieldLinks v-if="fieldLinks" :ticket-ulid="ticket.ulid" :links="fieldLinks" />
                     <TicketPhotos :photos="photos" :signature="signature" :tech-signature="techSignature" />
                     <TicketTrackingLink v-if="tracking" :ticket-ulid="ticket.ulid" :url="tracking.url" :can-renew="tracking.can_renew" />

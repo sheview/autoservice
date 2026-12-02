@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import PartsApprovals from '@/components/PartsApprovals.vue';
 import PartUnitPicker from '@/components/PartUnitPicker.vue';
 import PurchaseStatusBadge from '@/components/PurchaseStatusBadge.vue';
 import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
@@ -253,6 +254,9 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                 </ul>
             </section>
             <InputError :message="errors.work_orders" />
+
+            <!-- What the customer approved to change on the job, signed on site -->
+            <PartsApprovals v-if="request.parts_approvals?.length" :approvals="request.parts_approvals" show-ticket />
 
             <!-- The receiver: confirm what was handed out, or report what was wrong -->
             <section

@@ -10,7 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Makes a link to work on an open ticket without an account: for an outside technician to fill
- * in the job ("work"), or for the customer only to sign it off ("sign"). Kept in the ticket's
+ * in the job ("work"), for the customer only to sign it off ("sign"), or for the customer to approve
+ * the parts to change, as the technician writes them here ("parts"). Kept in the ticket's
  * history (internal) with who made it, for whom and until when.
  */
 class CreateFieldLink
@@ -18,7 +19,8 @@ class CreateFieldLink
     public function __construct(private RecordTicketEvent $recordEvent) {}
 
     /**
-     * @param  array{mode: string, holder_name: string, holder_company?: string|null, holder_phone?: string|null, days?: int|null}  $data
+     * @param  array{mode: string, holder_name: string, holder_company?: string|null, holder_phone?: string|null, days?: int|null,
+     *     parts_request?: string|null, parts_reason?: string|null}  $data  parts_* for a "parts" link
      */
     public function handle(Ticket $ticket, array $data, User $actor): TicketFieldLink
     {
@@ -34,6 +36,8 @@ class CreateFieldLink
             'holder_name' => trim($data['holder_name']),
             'holder_company' => $data['holder_company'] ?? null,
             'holder_phone' => $data['holder_phone'] ?? null,
+            'parts_request' => $data['mode'] === TicketFieldLink::MODE_PARTS ? trim($data['parts_request'] ?? '') : null,
+            'parts_reason' => $data['mode'] === TicketFieldLink::MODE_PARTS && filled($data['parts_reason'] ?? null) ? trim($data['parts_reason']) : null,
             'expires_at' => now()->addDays($days)->endOfDay(),
             'created_by' => $actor->id,
             'created_by_name' => $actor->name,

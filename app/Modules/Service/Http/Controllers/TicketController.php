@@ -30,6 +30,7 @@ use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Platform\Support\PublicUrl;
 use App\Modules\Service\Actions\OpenTicket;
+use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\QuickCloseTicket;
 use App\Modules\Service\Actions\SearchTickets;
 use App\Modules\Service\Actions\UpdateTicket;
@@ -256,6 +257,8 @@ class TicketController extends Controller
                 'url' => route('service.tickets.media', [$ticket, $tech->id]),
                 'signer' => $tech->getCustomProperty('signer'),
             ] : null,
+            // The customer's approvals of parts to change, signed on site before the repair.
+            'partsApprovals' => app(PartsApprovalsOfTickets::class)->handle([$ticket->id], $user),
             // The customer's tracking link (no sign-in), for staff to send; customer accounts see their tickets signed in.
             'tracking' => $user->customer_id === null && $ticket->tracking_token ? [
                 'url' => PublicUrl::forTenant($ticket->tenant, '/track/'.$ticket->tracking_token),
@@ -297,7 +300,7 @@ class TicketController extends Controller
             // Links for working on the job without an account (outside technicians, the customer's sign-off).
             'fieldLinks' => $user->can('update', $ticket) ? TicketFieldLink::query()->where('ticket_id', $ticket->id)->latest('id')->get()
                 ->map(fn (TicketFieldLink $link) => [
-                    ...$link->only(['id', 'mode', 'holder_name', 'holder_company', 'holder_phone', 'created_by_name', 'revoked_by_name', 'reviewed_by_name']),
+                    ...$link->only(['id', 'mode', 'holder_name', 'holder_company', 'holder_phone', 'parts_request', 'created_by_name', 'revoked_by_name', 'reviewed_by_name']),
                     'url' => PublicUrl::forTenant($ticket->tenant, '/job/'.$link->token),
                     'usable' => $link->setRelation('ticket', $ticket)->usable(),
                     'expires_at' => $link->expires_at->toIso8601String(),
@@ -312,6 +315,8 @@ class TicketController extends Controller
             'attachments' => $this->attachments($ticket),
             'can' => [
                 'update' => $user->can('update', $ticket) && in_array($ticket->status, Ticket::OPEN_STATUSES, true),
+                // Our own staff open the on-site form (work, parts approval, sign-off) in their name.
+                'fieldForm' => $user->customer_id === null && $user->can('update', $ticket) && in_array($ticket->status, Ticket::OPEN_STATUSES, true),
                 'comment' => $user->can('comment', $ticket),
                 'deleteAttachments' => $user->can('update', $ticket),
                 'internalNotes' => $user->customer_id === null,

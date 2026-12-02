@@ -16,10 +16,11 @@ import { computed, ref, watch } from 'vue';
  */
 interface FieldLink {
     id: number;
-    mode: 'work' | 'sign';
+    mode: 'work' | 'sign' | 'parts' | 'staff';
     holder_name: string;
     holder_company: string | null;
     holder_phone: string | null;
+    parts_request: string | null;
     created_by_name: string | null;
     url: string;
     usable: boolean;
@@ -33,7 +34,16 @@ interface FieldLink {
 const props = defineProps<{ ticketUlid: string; links: FieldLink[] }>();
 
 const open = ref(false);
-const form = useForm({ mode: 'work' as 'work' | 'sign', holder_name: '', holder_company: '', holder_phone: '', days: 7 });
+const form = useForm({
+    mode: 'work' as 'work' | 'sign' | 'parts',
+    holder_name: '',
+    holder_company: '',
+    holder_phone: '',
+    days: 7,
+    // A "parts" link: what the customer is asked to approve.
+    parts_request: '',
+    parts_reason: '',
+});
 const create = () =>
     form.post(route('service.tickets.field-links.store', props.ticketUlid), {
         preserveScroll: true,
@@ -129,7 +139,35 @@ const pick = (technician: Pickable) => {
                 <label class="flex items-center gap-2"
                     ><input v-model="form.mode" type="radio" value="sign" />{{ t('field_links.modes.sign') }}</label
                 >
+                <label class="flex items-center gap-2"
+                    ><input v-model="form.mode" type="radio" value="parts" />{{ t('field_links.modes.parts') }}</label
+                >
             </div>
+            <!-- The parts the customer is asked to approve -->
+            <template v-if="form.mode === 'parts'">
+                <p class="text-xs text-muted-foreground sm:col-span-2">{{ t('field_links.parts_hint') }}</p>
+                <label class="grid gap-1 text-sm sm:col-span-2">
+                    <span>{{ t('field_links.parts_request') }} <span class="text-red-600">*</span></span>
+                    <textarea
+                        v-model="form.parts_request"
+                        rows="2"
+                        required
+                        maxlength="1000"
+                        :placeholder="t('field_links.parts_request_placeholder')"
+                        class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                    <InputError :message="form.errors.parts_request" />
+                </label>
+                <label class="grid gap-1 text-sm sm:col-span-2">
+                    <span>{{ t('field_links.parts_reason') }}</span>
+                    <textarea
+                        v-model="form.parts_reason"
+                        rows="2"
+                        maxlength="1000"
+                        class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                </label>
+            </template>
             <!-- Pick from the register of outside technicians -->
             <div v-if="form.mode === 'work' && pickable" class="grid gap-2 rounded-md border bg-background p-3 text-sm sm:col-span-2">
                 <span class="flex items-center gap-2 font-medium"><UserSearch class="size-4" />{{ t('field_technicians.pick') }}</span>
@@ -207,14 +245,15 @@ const pick = (technician: Pickable) => {
                         >{{ t(`field_links.states.${state(link)}`) }}</span
                     >
                     <span v-if="link.submitted_at" class="text-xs text-violet-700">{{
-                        t('field_links.sent_at', { at: dateTime(link.submitted_at) })
+                        t(link.mode === 'parts' ? 'field_links.approved' : 'field_links.sent_at', { at: dateTime(link.submitted_at) })
                     }}</span>
                 </div>
+                <p v-if="link.parts_request" class="whitespace-pre-line text-xs">{{ link.parts_request }}</p>
                 <p class="text-xs text-muted-foreground">
                     {{ t('field_links.until', { at: dateTime(link.expires_at) }) }} · {{ t('field_links.by', { name: link.created_by_name ?? '-' }) }}
                     <template v-if="link.reviewed_at"> · {{ t('field_links.reviewed_by', { name: link.reviewed_by_name ?? '-' }) }}</template>
                 </p>
-                <div v-if="state(link) === 'active'" class="flex flex-wrap gap-2">
+                <div v-if="state(link) === 'active' && !(link.mode === 'parts' && link.submitted_at)" class="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" @click="copy(link)"
                         ><Copy class="size-3.5" />{{ copied === link.id ? t('field_links.copied') : t('field_links.copy') }}</Button
                     >

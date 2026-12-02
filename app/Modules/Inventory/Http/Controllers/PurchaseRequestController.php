@@ -33,6 +33,7 @@ use App\Modules\Inventory\Support\PurchaseWorkflow;
 use App\Modules\Platform\Support\ItemPurpose;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
+use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\TicketsForCheckout;
 use App\Modules\Tenancy\Support\CompanyProfile;
 use App\Modules\Tenancy\Support\TenantContext;
@@ -158,7 +159,9 @@ class PurchaseRequestController extends Controller
 
         return Inertia::render('Inventory/PurchaseRequests/Show', [
             'request' => [...PurchaseRequestRow::of($purchaseRequest),
-                'ticket' => $this->ticketOf($purchaseRequest, $user, $modules), 'replaced_photo_url' => $this->replacedPhotoUrl($purchaseRequest)],
+                'ticket' => $ticket = $this->ticketOf($purchaseRequest, $user, $modules), 'replaced_photo_url' => $this->replacedPhotoUrl($purchaseRequest),
+                // The customer's approvals of parts to change on the job it is for (Service module).
+                'parts_approvals' => $ticket ? app(PartsApprovalsOfTickets::class)->handle([$ticket['id']], $user) : []],
             'receipts' => $receipts->map(fn (PurchaseReceipt $receipt) => PurchaseRequestRow::receipt($receipt, $assets))->values(),
             'events' => $purchaseRequest->events->map(fn (PurchaseRequestEvent $event) => PurchaseRequestRow::event($event))->values(),
             // The issue/loan requests it was asked from and handed out on, with their papers.

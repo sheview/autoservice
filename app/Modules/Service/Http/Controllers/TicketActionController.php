@@ -104,11 +104,12 @@ class TicketActionController extends Controller
         return back()->with('success', __("service.reported.done_{$data['decision']}"));
     }
 
-    /** A photo taken on the job (reported, before, after) or the customer's signature: who may see the ticket. */
+    /** A photo taken on the job (reported, before, after) or a signature (sign-off, parts approval): who may see the ticket. */
     public function media(Ticket $ticket, int $media): BinaryFileResponse
     {
         Gate::authorize('view', $ticket);
-        $file = $ticket->media()->whereKey($media)->whereIn('collection_name', [Ticket::PHOTOS, Ticket::SIGNATURE, Ticket::TECH_SIGNATURE])->firstOrFail();
+        $file = $ticket->media()->whereKey($media)
+            ->whereIn('collection_name', [Ticket::PHOTOS, Ticket::SIGNATURE, Ticket::TECH_SIGNATURE, Ticket::PARTS_APPROVAL])->firstOrFail();
 
         return response()->file($file->getPath(), ['Content-Type' => $file->mime_type, 'Cache-Control' => 'private, max-age=3600']);
     }

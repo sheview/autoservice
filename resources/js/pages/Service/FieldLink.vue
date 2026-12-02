@@ -6,24 +6,30 @@ import { t } from '@/lib/i18n';
 import { shrinkImage } from '@/lib/image';
 import type { SharedData } from '@/types';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { Camera, Check, CircleX, FileDown, FileSignature, Printer, Trash2, Wrench } from 'lucide-vue-next';
+import { ArrowLeft, Camera, Check, CircleX, FileDown, FileSignature, PackageCheck, Printer, Trash2, Wrench } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
- * A ticket's link, without an account, on a phone or an iPad. An outside technician ("work") sees
- * the job (with the job sheet to print, at the top) and sends back what was found and done, parts
- * used, photos, and always the sign-off: on the printed sheet the customer filled in and signed
- * (then a photo of it), or here on the screen — a solution at least, the technician's signature,
- * then the customer's. The customer ("sign") only signs it off. Sending again replaces the report.
- * The helpdesk closes the job.
+ * A ticket's link, without an account, on a phone or an iPad. An outside technician ("work"), or
+ * one of ours who opened it from the ticket page ("staff"), sees the job (with the job sheet to
+ * print, at the top); before the repair may have the customer approve the parts to change (signed
+ * on the screen, what the parts are drawn from stock on); and sends back what was found and done,
+ * parts used, photos, and always the sign-off: on the printed sheet the customer filled in and
+ * signed (then a photo of it), or here on the screen — a solution at least, the technician's
+ * signature, then the customer's. The customer ("sign") only signs it off. Sending again replaces
+ * the report. The helpdesk closes the job.
  */
 const props = defineProps<{
     page: {
         company: string | null;
         link: {
-            mode: 'work' | 'sign';
+            mode: 'work' | 'sign' | 'parts' | 'staff';
             holder_name: string;
             holder_company: string | null;
+            // A "parts" link: what the customer is asked to approve, and who asked.
+            parts_request: string | null;
+            parts_reason: string | null;
+            created_by_name: string | null;
             usable: boolean;
             expires_at: string;
             submitted_at: string | null;
@@ -43,13 +49,38 @@ const props = defineProps<{
         signature: { signer: string | null; signed_at: string | null } | null;
         presets: { symptom: string[]; solution: string[] } | null;
         claim_form: boolean;
+        parts_approvals: { parts: string | null; signer: string | null; signed_at: string | null }[];
+        ticket_url: string | null;
     } | null;
     limits: { photos: number; photo_kb: number };
 }>();
 
 const shared = usePage<SharedData>();
 const errors = computed(() => shared.props.errors as Record<string, string>);
-const work = computed(() => props.page?.link.mode === 'work');
+const work = computed(() => props.page?.link.mode === 'work' || props.page?.link.mode === 'staff');
+
+// A link sent to the customer only to approve the parts the technician wrote on it (once).
+const asked = computed(() => props.page?.link.mode === 'parts');
+
+// Before the repair: the customer approves the parts to change, signed here (several times if need be).
+const approvalOpen = ref(asked.value);
+const approval = useForm({
+    parts: props.page?.link.parts_request ?? '',
+    reason: props.page?.link.parts_reason ?? '',
+    signer_name: props.page?.ticket.contact_name ?? '',
+    signature: null as string | null,
+});
+const sendApproval = () =>
+    approval.post(`${window.location.pathname}/parts-approval`, {
+        errorBag: 'approval',
+        preserveScroll: true,
+        // Keep what is typed in the work form below.
+        preserveState: true,
+        onSuccess: () => {
+            if (!asked.value) approval.reset('parts', 'reason', 'signature');
+            approvalOpen.value = false;
+        },
+    });
 
 const form = useForm({
     symptoms: [] as string[],
@@ -150,18 +181,29 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
         <div class="mx-auto w-full max-w-3xl space-y-5">
             <div class="flex items-center gap-3">
                 <div class="flex size-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-500 text-white shadow">
-                    <component :is="work ? Wrench : FileSignature" class="size-6" />
+                    <component :is="work ? Wrench : asked ? PackageCheck : FileSignature" class="size-6" />
                 </div>
                 <div>
-                    <h1 class="text-xl font-semibold">{{ work ? t('field_link.title') : t('field_link.sign_title') }}</h1>
+                    <h1 class="text-xl font-semibold">
+                        {{ work ? t('field_link.title') : asked ? t('field_link.parts_title') : t('field_link.sign_title') }}
+                    </h1>
                     <p v-if="page?.company" class="text-sm text-violet-700 dark:text-violet-300">{{ page.company }}</p>
                 </div>
                 <!-- The job sheet (and the claim form) to print: small, up here, out of the way of the work -->
-                <div v-if="work && page?.link.usable" class="ml-auto flex flex-wrap justify-end gap-2">
-                    <a :href="printUrl" target="_blank" :title="t('field_link.print_top_hint')" :class="smallButton">
+                <div v-if="(work && page?.link.usable) || page?.ticket_url" class="ml-auto flex flex-wrap justify-end gap-2">
+                    <a v-if="page?.ticket_url" :href="page.ticket_url" :class="smallButton">
+                        <ArrowLeft class="size-4" />{{ t('field_link.back_to_ticket') }}
+                    </a>
+                    <a v-if="work && page?.link.usable" :href="printUrl" target="_blank" :title="t('field_link.print_top_hint')" :class="smallButton">
                         <Printer class="size-4" />{{ t('field_link.print_top') }}
                     </a>
-                    <a v-if="page.claim_form" :href="claimFormUrl" target="_blank" :title="t('field_link.claim_form_hint')" :class="smallButton">
+                    <a
+                        v-if="page?.claim_form && page.link.usable"
+                        :href="claimFormUrl"
+                        target="_blank"
+                        :title="t('field_link.claim_form_hint')"
+                        :class="smallButton"
+                    >
                         <FileDown class="size-4" />{{ t('field_link.claim_form') }}
                     </a>
                 </div>
@@ -175,6 +217,12 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                     class="flex items-center gap-2 rounded-2xl bg-green-50 p-4 font-semibold text-green-800 dark:bg-green-950 dark:text-green-200"
                 >
                     <Check class="size-5" />{{ shared.props.flash.success }}
+                </p>
+                <p
+                    v-else-if="asked && page.link.submitted_at"
+                    class="flex items-center gap-2 rounded-2xl bg-green-50 p-4 font-semibold text-green-800 dark:bg-green-950 dark:text-green-200"
+                >
+                    <Check class="size-5" />{{ t('field_link.parts_done') }}
                 </p>
                 <p v-else-if="page.link.submitted_at" class="rounded-2xl bg-muted/60 p-3 text-sm">
                     {{ t('field_link.sent_before', { at: dateTime(page.link.submitted_at) }) }}
@@ -221,13 +269,101 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                     </dl>
                 </section>
 
-                <!-- The job sheet to print: up here, where it is found at once -->
+                <!-- Before the repair: the customer approves the parts to change (what they are drawn from stock on) -->
+                <section
+                    v-if="page.link.usable && (work || (asked && !page.link.submitted_at))"
+                    class="space-y-3 rounded-2xl border border-amber-200 bg-background p-5 dark:border-amber-900"
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="flex items-center gap-2 font-semibold">
+                            <PackageCheck class="size-5 text-amber-600" />{{ asked ? t('field_link.parts_title') : t('field_link.parts_approval') }}
+                        </h2>
+                        <button v-if="!approvalOpen" type="button" class="min-h-11 rounded-full border px-4 text-sm" @click="approvalOpen = true">
+                            {{ t('field_link.parts_approval_open') }}
+                        </button>
+                    </div>
+                    <p class="text-sm text-muted-foreground">
+                        {{ asked ? t('field_link.parts_intro', { name: page.link.created_by_name ?? '-' }) : t('field_link.parts_approval_hint') }}
+                    </p>
+                    <ul
+                        v-if="page.parts_approvals.length"
+                        class="space-y-1 rounded-xl bg-green-50 p-3 text-sm text-green-900 dark:bg-green-950 dark:text-green-100"
+                    >
+                        <li v-for="(done, i) in page.parts_approvals" :key="i" class="flex items-start gap-2">
+                            <Check class="mt-0.5 size-4 shrink-0" />
+                            <span class="whitespace-pre-line">{{
+                                t('field_link.approved_line', {
+                                    parts: done.parts ?? '-',
+                                    name: done.signer ?? '-',
+                                    at: done.signed_at ? dateTime(done.signed_at) : '-',
+                                })
+                            }}</span>
+                        </li>
+                    </ul>
+                    <form v-if="approvalOpen" class="space-y-3" @submit.prevent="sendApproval">
+                        <InputError :message="(approval.errors as Record<string, string>).link" />
+                        <!-- Sent to the customer: the parts and why as the technician wrote them -->
+                        <dl v-if="asked" class="space-y-2 rounded-xl bg-amber-50 p-4 text-sm dark:bg-amber-950/40">
+                            <div>
+                                <dt class="text-xs text-muted-foreground">{{ t('field_link.approval_parts') }}</dt>
+                                <dd class="whitespace-pre-line text-base font-semibold">{{ page.link.parts_request }}</dd>
+                            </div>
+                            <div v-if="page.link.parts_reason">
+                                <dt class="text-xs text-muted-foreground">{{ t('field_link.approval_reason') }}</dt>
+                                <dd class="whitespace-pre-line">{{ page.link.parts_reason }}</dd>
+                            </div>
+                        </dl>
+                        <label v-if="!asked" class="block space-y-1.5 text-sm">
+                            <span class="font-semibold">{{ t('field_link.approval_parts') }} <span class="text-red-600">*</span></span>
+                            <textarea
+                                v-model="approval.parts"
+                                rows="3"
+                                maxlength="1000"
+                                required
+                                :placeholder="t('field_link.approval_parts_placeholder')"
+                                class="w-full rounded-xl border border-input bg-transparent px-3 py-2 text-base"
+                            />
+                            <InputError :message="approval.errors.parts" />
+                        </label>
+                        <label v-if="!asked" class="block space-y-1.5 text-sm">
+                            <span class="font-semibold">{{ t('field_link.approval_reason') }}</span>
+                            <textarea
+                                v-model="approval.reason"
+                                rows="2"
+                                maxlength="1000"
+                                class="w-full rounded-xl border border-input bg-transparent px-3 py-2 text-base"
+                            />
+                        </label>
+                        <label class="block space-y-1.5 text-sm">
+                            <span class="font-semibold">{{ t('field_link.approval_signer') }} <span class="text-red-600">*</span></span>
+                            <input v-model="approval.signer_name" maxlength="255" required :class="input" />
+                            <InputError :message="approval.errors.signer_name" />
+                        </label>
+                        <div class="space-y-1.5">
+                            <p class="text-xs text-muted-foreground">{{ t('field_link.approval_sign_here') }}</p>
+                            <SignaturePad v-model="approval.signature" />
+                            <InputError :message="approval.errors.signature" />
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="submit"
+                                :disabled="approval.processing || !approval.parts.trim() || !approval.signer_name.trim() || !approval.signature"
+                                class="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 font-semibold text-white disabled:opacity-50"
+                            >
+                                <Check class="size-5" />{{ t('field_link.approval_send') }}
+                            </button>
+                            <button v-if="!asked" type="button" class="min-h-12 rounded-xl border px-4 text-sm" @click="approvalOpen = false">
+                                {{ t('common.cancel') }}
+                            </button>
+                        </div>
+                    </form>
+                </section>
 
                 <p v-if="!page.link.usable" class="flex items-center gap-2 rounded-2xl bg-red-50 p-4 text-red-800 dark:bg-red-950 dark:text-red-200">
                     <CircleX class="size-5" />{{ t('field_link.unusable') }}
                 </p>
 
-                <form v-else class="space-y-5" @submit.prevent="submit">
+                <form v-else-if="!asked" class="space-y-5" @submit.prevent="submit">
                     <InputError :message="errors.link || errors.symptoms" />
 
                     <!-- What was wrong and what was done (outside technician) -->
