@@ -3,6 +3,7 @@
 use App\Modules\Identity\Models\User;
 use App\Providers\AppServiceProvider;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Notification;
 
 /*
@@ -92,5 +93,6 @@ it('builds https links and assets when the app is reached over https behind a pr
     // The request itself arrives as plain http from the proxy.
     expect(url('/dashboard'))->toStartWith('https://')
         ->and(route('login'))->toStartWith('https://')
-        ->and(asset('build/app.css'))->toStartWith('https://');
+        ->and(asset('build/app.css'))->toStartWith('https://')
+        ->and(Paginator::resolveCurrentPath())->toStartWith('https://');
 });

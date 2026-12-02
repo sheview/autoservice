@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Validation\Validator;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
@@ -33,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
         // page, and the browser blocks them (mixed content). An https APP_URL says how users reach us.
         if (str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
+            // The page links of every list are built from the request's own URL (http from the proxy),
+            // not through the URL generator: build them through it, so they are https too.
+            Paginator::currentPathResolver(fn () => URL::current());
         }
 
         // Every new or changed password: at least 8 characters, upper and lower case, and a special character.
