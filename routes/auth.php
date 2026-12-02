@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
@@ -15,6 +16,14 @@ Route::middleware('guest')->group(function () {
         ->name('login');
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
+
+    // Change the password with the one in use (not signed in); "forgot password" is on that page.
+    Route::get('change-password', [ChangePasswordController::class, 'create'])
+        ->name('password.change');
+
+    Route::post('change-password', [ChangePasswordController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('password.change.store');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');

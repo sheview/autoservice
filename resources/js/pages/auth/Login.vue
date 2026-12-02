@@ -113,12 +113,9 @@ const submit = () => {
                         <Checkbox id="remember" v-model:checked="form.remember" />
                         {{ t('auth.remember_device') }}
                     </label>
-                    <Link
-                        v-if="canResetPassword"
-                        :href="route('password.request')"
-                        class="text-sm font-semibold text-violet-600 hover:text-violet-700"
-                    >
-                        {{ t('auth.forgot') }}
+                    <!-- Change the password (with the one in use); "forgot password" is on that page. -->
+                    <Link :href="route('password.change')" class="text-sm font-semibold text-violet-600 hover:text-violet-700">
+                        {{ t('auth.change_link') }}
                     </Link>
                 </div>
 

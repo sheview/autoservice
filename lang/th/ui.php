@@ -680,6 +680,31 @@ return [
         'new_password' => 'รหัสผ่านใหม่',
         'confirm_password' => 'ยืนยันรหัสผ่านใหม่',
         'reset_button' => 'ตั้งรหัสผ่านใหม่',
+        // Change the password from the sign-in page (not signed in).
+        'change_link' => 'เปลี่ยนรหัสผ่าน',
+        'change_title' => 'เปลี่ยนรหัสผ่าน',
+        'change_subtitle' => 'กรอกรหัสผ่านเดิมเพื่อยืนยันตัวตน แล้วตั้งรหัสผ่านใหม่',
+        'username' => 'ชื่อผู้ใช้',
+        'current_password' => 'รหัสผ่านเดิม',
+        'current_placeholder' => 'กรอกรหัสผ่านเดิม',
+        'new_placeholder' => 'กรอกรหัสผ่านใหม่',
+        'confirm_placeholder' => 'กรอกรหัสผ่านใหม่อีกครั้ง',
+        'change_button' => 'บันทึกรหัสผ่านใหม่',
+        'mismatch' => 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน',
+        'rules' => [
+            'length' => 'อย่างน้อย 8 ตัวอักษร',
+            'upper' => 'ตัวพิมพ์ใหญ่ (A-Z)',
+            'lower' => 'ตัวพิมพ์เล็ก (a-z)',
+            'number' => 'ตัวเลข (0-9)',
+            'symbol' => 'อักขระพิเศษ เช่น ! @ # $ %',
+        ],
+        'change_trust' => [
+            'secure' => 'การเข้าถึงที่ปลอดภัย',
+            'roles' => 'สิทธิ์ตามบทบาทผู้ใช้',
+            'approval' => 'อนุมัติคำขอตามขั้นตอน',
+            'audit' => 'บันทึกประวัติการแก้ไข',
+        ],
+        'no_account_short' => 'หากยังไม่มีบัญชี กรุณาติดต่อผู้ดูแลระบบ',
     ],
 
     'settings' => [
