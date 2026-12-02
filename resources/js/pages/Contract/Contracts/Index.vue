@@ -19,7 +19,6 @@ interface ContractRow {
     customer: string | null;
     starts_on: string;
     ends_on: string;
-    value: string | null;
     service_window: string;
     phase: string;
     assets_count: number;
@@ -65,12 +64,9 @@ const columns = [
     { key: 'title', label: 'contracts.title_field', sortable: true },
     { key: 'customer', label: 'contracts.customer', sortable: false },
     { key: 'ends_on', label: 'contracts.period', sortable: true },
-    { key: 'value', label: 'contracts.value', sortable: true },
     { key: 'assets_count', label: 'contracts.assets_count', sortable: false },
     { key: 'phase', label: 'contracts.phase', sortable: false },
 ];
-
-const money = (baht: string | null) => (baht === null ? t('common.none') : Number(baht).toLocaleString('th-TH', { minimumFractionDigits: 2 }));
 
 const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
 </script>
@@ -146,7 +142,6 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                             <td class="px-4 py-2">{{ contract.customer ?? t('common.none') }}</td>
                             <td class="whitespace-nowrap px-4 py-2">{{ contract.starts_on }} – {{ contract.ends_on }}</td>
-                            <td class="whitespace-nowrap px-4 py-2 text-right">{{ money(contract.value) }}</td>
                             <td class="px-4 py-2 text-right">{{ contract.assets_count }}</td>
                             <td class="px-4 py-2"><ContractPhaseBadge :phase="contract.phase" /></td>
                         </tr>

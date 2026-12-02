@@ -48,7 +48,6 @@ class ContractController extends Controller
                 'customer' => $contract->customer?->name,
                 'starts_on' => $contract->starts_on->toDateString(),
                 'ends_on' => $contract->ends_on->toDateString(),
-                'value' => Money::toBaht($contract->value),
                 'service_window' => $contract->service_window,
                 'phase' => ContractPhase::of($contract),
                 'assets_count' => $contract->contract_assets_count,
