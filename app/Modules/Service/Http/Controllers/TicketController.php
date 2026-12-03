@@ -170,7 +170,7 @@ class TicketController extends Controller
 
     public function store(OpenTicketRequest $request, OpenTicket $openTicket, AddAttachments $addAttachments): RedirectResponse
     {
-        $ticket = $openTicket->handle($request->user(), $request->ticketData());
+        $ticket = $openTicket->handle($request->user(), $request->ticketData(), assignOpener: true);
         $addAttachments->handle($ticket, $request->attachments());
 
         return redirect()->route('service.tickets.show', $ticket)->with('success', __('service.tickets.created', ['no' => $ticket->ticket_no]));

@@ -149,6 +149,26 @@ it('offers the customer\'s people as the person reporting, or our staff without 
             ->where('contactPeople', fn ($people) => collect($people)->pluck('name')->sort()->values()->all() === ['Helpdesk Here', 'Tech One']));
 });
 
+it('gives the job to a technician who opens it, not leaving it new for the helpdesk', function () {
+    $this->actingAs($this->tech)->post('/tickets', ticketPayload(['assignee_id' => null]))->assertSessionHasNoErrors();
+
+    $ticket = Ticket::sole();
+    expect($ticket->status)->toBe(Ticket::STATUS_ASSIGNED)
+        ->and($ticket->assignee_id)->toBe($this->tech->id)
+        ->and($ticket->reported_by)->toBe($this->tech->id);
+});
+
+it('leaves a ticket from someone who does not work on tickets new, for the helpdesk to assign', function () {
+    $this->actingAs(userWithRole('user', ['branch_id' => $this->branch->id]))->post('/tickets', ticketPayload([
+        'assignee_id' => null, 'asset_id' => null,
+        'device_name' => 'Printer', 'device_brand' => 'HP', 'device_model' => 'M404', 'device_serial_unknown' => true, 'device_location' => 'ชั้น 2',
+    ]))
+        ->assertSessionHasNoErrors();
+
+    expect(Ticket::sole()->status)->toBe(Ticket::STATUS_NEW)
+        ->and(Ticket::sole()->assignee_id)->toBeNull();
+});
+
 it('fills the form from an asset and offers its covering contracts', function () {
     $this->actingAs($this->helpdesk)->get("/tickets/create?asset={$this->asset->ulid}")
         ->assertOk()

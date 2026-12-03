@@ -8,6 +8,7 @@ use App\Modules\Contract\Actions\CoveringContracts;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Actions\SendAlert;
+use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
@@ -17,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Opens a ticket: number, branch (from the asset), SLA copied from the covering contract,
  * due times, and the first timeline entries. With an assignee it starts as "assigned".
+ * $assignOpener (the staff form): one who may work on tickets but not hand them out (a technician
+ * opening a job to take things out for it) is given the job they open, not left "new" for the helpdesk.
  */
 class OpenTicket
 {
@@ -40,8 +43,13 @@ class OpenTicket
      *     device_ip?: string|null}  $data
      *     validated (asset, contract and customer agree); the device fields describe a device that is not in the system
      */
-    public function handle(User $actor, array $data): Ticket
+    public function handle(User $actor, array $data, bool $assignOpener = false): Ticket
     {
+        if ($assignOpener && empty($data['assignee_id']) && empty($data['assignee_role']) && $actor->customer_id === null
+            && ! $actor->can('tickets.assign') && $actor->can(TicketController::ASSIGNABLE_PERMISSION)) {
+            $data['assignee_id'] = $actor->id;
+        }
+
         return DB::transaction(function () use ($actor, $data) {
             // One ticket at a time per device: the old one is closed (or cancelled) first. Under a lock
             // on the asset, for two people opening at once.
