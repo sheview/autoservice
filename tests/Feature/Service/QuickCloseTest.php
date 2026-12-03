@@ -108,6 +108,28 @@ it('closes only with a sign-off on the screen: a solution, the technician\'s sig
         ->where('techSignature.signer', 'Tech One')->where('signature.signer', 'Khun Signer'));
 });
 
+it('closes without the customer\'s signature when they do not sign: still a solution and the technician\'s, marked so', function () {
+    $unsigned = ['unsigned' => true, 'signature' => null, 'signer_name' => ''];
+
+    ($this->close)([...$unsigned, 'solutions' => [], 'tech_signature' => null])
+        ->assertSessionHasErrors(['solutions', 'tech_signature'])->assertSessionDoesntHaveErrors(['signature', 'signer_name']);
+    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_ASSIGNED);
+
+    ($this->close)([...$unsigned, 'unsigned_reason' => 'ลูกค้าไม่อยู่หน้างาน'])->assertSessionHasNoErrors();
+    $ticket = $this->ticket->fresh();
+    expect($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+        ->and($ticket->approver_name)->toBe('(ลูกค้าไม่ได้ลงนาม)')
+        ->and($ticket->cause)->toContain('ลูกค้าไม่ได้ลงนาม: ลูกค้าไม่อยู่หน้างาน')
+        ->and($ticket->getFirstMedia(Ticket::TECH_SIGNATURE)?->getCustomProperty('signer'))->toBe('Tech One')
+        ->and($ticket->getFirstMedia(Ticket::SIGNATURE))->toBeNull();
+});
+
+it('keeps the customer\'s name, when known, on a close they did not sign', function () {
+    ($this->close)(['unsigned' => true, 'signature' => null, 'signer_name' => 'Khun B'])->assertSessionHasNoErrors();
+
+    expect($this->ticket->fresh()->approver_name)->toBe('Khun B (ลูกค้าไม่ได้ลงนาม)');
+});
+
 it('closes with the job sheet signed on paper instead: its photo, no signatures on the screen', function () {
     $paper = ['symptoms' => [], 'solutions' => [], 'tech_signature' => null, 'signature' => null, 'signer_name' => 'Khun Paper'];
 
@@ -157,8 +179,11 @@ it('links to the one-page close from the ticket page and my work while the job c
         ->assertInertia(fn (Assert $page) => $page->where('can.quickClose', true));
     $this->actingAs($this->tech)->get('/my-work')
         ->assertInertia(fn (Assert $page) => $page->where('todo', fn ($items) => collect($items)->firstWhere('key', "ticket-{$this->ticket->id}")['close_href'] === $closeUrl));
+    // On the ticket list too, on the row.
+    $this->actingAs($this->tech)->get('/tickets')->assertInertia(fn (Assert $page) => $page->where('tickets.data.0.can_close', true));
     ($this->close)([])->assertSessionHasNoErrors();
 
     $this->actingAs($this->tech)->get("/tickets/{$this->ticket->ulid}")
         ->assertInertia(fn (Assert $page) => $page->where('can.quickClose', false));
+    $this->actingAs($this->tech)->get('/tickets?status=all')->assertInertia(fn (Assert $page) => $page->where('tickets.data.0.can_close', false));
 });

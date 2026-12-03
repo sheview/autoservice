@@ -64,6 +64,7 @@ const form = useForm({
     tech_signature: null as string | null,
     signature: null as string | null,
     signed_sheet: null as File | null,
+    unsigned_reason: '',
     lat: null as number | null,
     lng: null as number | null,
     before: [] as File[],
@@ -146,7 +147,8 @@ const short = (line: PartLine) => line.qty > (chosen.value[line.part_id]?.qty_on
 const addRemoved = () => form.removed.push({ item_name: '', serial_number: '', problem: '', disposition: props.dispositions[0] });
 
 // --- 4. sign-off, always: on the screen (the technician, then the customer) or on the printed sheet ---
-const how = ref<'screen' | 'paper'>('screen');
+// none: the customer does not sign (gone, refused): only the technician does.
+const how = ref<'screen' | 'paper' | 'none'>('screen');
 const sheetPreview = ref<string | null>(null);
 const addSheet = async (event: Event) => {
     const file = (event.target as HTMLInputElement).files?.[0];
@@ -162,9 +164,9 @@ const missing = computed(() => {
     } else {
         if (form.solutions.length === 0) items.push('solution');
         if (!form.tech_signature) items.push('tech_signature');
-        if (!form.signature) items.push('signature');
+        if (how.value === 'screen' && !form.signature) items.push('signature');
     }
-    if (!form.signer_name.trim()) items.push('signer');
+    if (how.value !== 'none' && !form.signer_name.trim()) items.push('signer');
     return items;
 });
 const techName = computed(() => (page.props.auth.user as { name?: string } | null)?.name ?? '');
@@ -185,9 +187,11 @@ const submit = () =>
     form
         .transform((data) => ({
             ...data,
-            tech_signature: how.value === 'screen' ? data.tech_signature : null,
+            tech_signature: how.value !== 'paper' ? data.tech_signature : null,
             signature: how.value === 'screen' ? data.signature : null,
             signed_sheet: how.value === 'paper' ? data.signed_sheet : null,
+            unsigned: how.value === 'none',
+            unsigned_reason: how.value === 'none' ? data.unsigned_reason : null,
         }))
         .post(route('service.tickets.close.store', props.ticket.ulid), { forceFormData: true, preserveScroll: true });
 
@@ -396,19 +400,49 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                 <h2 class="text-lg font-semibold">{{ t('field_link.sign_off') }} <span class="text-red-600">*</span></h2>
                 <p class="text-xs text-muted-foreground">{{ t('field_link.sign_off_hint') }}</p>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" class="min-h-12 rounded-full border px-4 text-sm" :class="chipClass(how === 'screen')" @click="how = 'screen'">
+                    <button
+                        type="button"
+                        class="min-h-12 rounded-full border px-4 text-sm"
+                        :class="chipClass(how === 'screen')"
+                        @click="how = 'screen'"
+                    >
                         {{ t('field_link.sign_screen') }}
                     </button>
-                    <button type="button" class="min-h-12 rounded-full border px-4 text-sm" :class="chipClass(how === 'paper')" @click="how = 'paper'">
+                    <button
+                        type="button"
+                        class="min-h-12 rounded-full border px-4 text-sm"
+                        :class="chipClass(how === 'paper')"
+                        @click="how = 'paper'"
+                    >
                         {{ t('field_link.sign_paper') }}
                     </button>
+                    <button type="button" class="min-h-12 rounded-full border px-4 text-sm" :class="chipClass(how === 'none')" @click="how = 'none'">
+                        {{ t('close.sign_none') }}
+                    </button>
                 </div>
+                <p v-if="how === 'none'" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                    {{ t('close.unsigned_hint') }}
+                </p>
                 <label class="block space-y-1.5 text-sm">
-                    <span class="font-semibold">{{ t('field_link.signer') }} <span class="text-red-600">*</span></span>
+                    <span v-if="how === 'none'" class="font-semibold">{{ t('close.signer_optional') }}</span>
+                    <span v-else class="font-semibold">{{ t('field_link.signer') }} <span class="text-red-600">*</span></span>
                     <input v-model="form.signer_name" :class="input" maxlength="255" />
                 </label>
                 <InputError :message="errors.signer_name" />
-                <template v-if="how === 'screen'">
+                <template v-if="how === 'none'">
+                    <label class="block space-y-1.5 text-sm">
+                        <span class="font-semibold">{{ t('close.unsigned_reason') }}</span>
+                        <input v-model="form.unsigned_reason" :class="input" maxlength="500" :placeholder="t('close.unsigned_reason_placeholder')" />
+                    </label>
+                    <InputError :message="errors.unsigned_reason" />
+                    <div class="space-y-1.5">
+                        <p class="text-sm font-semibold">{{ t('field_link.tech_sign', { name: techName }) }}</p>
+                        <p class="text-xs text-muted-foreground">{{ t('field_link.tech_sign_here') }}</p>
+                        <SignaturePad v-model="form.tech_signature" />
+                        <InputError :message="errors.tech_signature" />
+                    </div>
+                </template>
+                <template v-else-if="how === 'screen'">
                     <div class="space-y-1.5">
                         <p class="text-sm font-semibold">{{ t('field_link.tech_sign', { name: techName }) }}</p>
                         <p class="text-xs text-muted-foreground">{{ t('field_link.tech_sign_here') }}</p>

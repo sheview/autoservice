@@ -17,7 +17,9 @@ use Illuminate\Validation\ValidationException;
  * moves when it is handed out, like any request), the pieces taken out of the device (a note),
  * where the technician was, and always the sign-off — as through a ticket's link (SubmitFieldReport):
  *   - on paper: the printed job sheet the customer filled in and signed, as a photo;
- *   - on the screen: a solution at least, the technician's signature, then the customer's.
+ *   - on the screen: a solution at least, the technician's signature, then the customer's;
+ *   - without the customer (gone, refused): a solution at least and the technician's signature; the customer's
+ *     name if known, else "not signed by the customer" as who approved it, and the reason in the report.
  * Then the job is done (resolved), which tells whoever confirms it (and the company's alert
  * channels) as usual. All or nothing.
  */
@@ -47,21 +49,25 @@ class QuickCloseTicket
             throw ValidationException::withMessages(['ticket' => __('service.quick_close.not_closable')]);
         }
 
-        // The sign-off: the signed paper sheet, or on the screen what was done and both signatures.
-        $sheet = $photos['signed_sheet'] ?? null;
+        // The sign-off: the signed paper sheet, or on the screen what was done and both signatures (the
+        // customer's left out when they do not sign).
+        $unsigned = (bool) ($data['unsigned'] ?? false);
+        $sheet = $unsigned ? null : ($photos['signed_sheet'] ?? null);
         $missing = array_filter([
-            'signer_name' => blank($data['signer_name'] ?? null) ? __('service.field_links.signer_required') : null,
+            'signer_name' => ! $unsigned && blank($data['signer_name'] ?? null) ? __('service.field_links.signer_required') : null,
             ...($sheet !== null ? [] : [
                 'solutions' => ($data['solutions'] ?? []) === [] ? __('service.field_links.solution_required') : null,
                 'tech_signature' => blank($data['tech_signature'] ?? null) ? __('service.field_links.tech_signature_required') : null,
-                'signature' => blank($data['signature'] ?? null) ? __('service.field_links.customer_signature_required') : null,
+                'signature' => ! $unsigned && blank($data['signature'] ?? null) ? __('service.field_links.customer_signature_required') : null,
             ]),
         ]);
         if ($missing !== []) {
             throw ValidationException::withMessages($missing);
         }
-        // The customer who signed off is who approved the repair.
-        $approver = trim($data['signer_name']);
+        // The customer who signed off is who approved the repair; not signed: their name if typed, marked so.
+        $approver = $unsigned
+            ? (filled($data['signer_name'] ?? null) ? trim($data['signer_name']).' ' : '').__('service.quick_close.unsigned_mark')
+            : trim($data['signer_name']);
         // Not checked yet: what the technician picked, else the asset register's warranty date.
         $fromAsset = $ticket->warranty_checked_at === null && blank($data['warranty_status'] ?? null)
             ? $this->assetWarranty->handle($ticket)
@@ -70,7 +76,7 @@ class QuickCloseTicket
             throw ValidationException::withMessages(['warranty_status' => __('service.tickets.warranty_first')]);
         }
 
-        return DB::transaction(function () use ($ticket, $actor, $data, $photos, $approver, $fromAsset, $sheet) {
+        return DB::transaction(function () use ($ticket, $actor, $data, $photos, $approver, $fromAsset, $sheet, $unsigned) {
             if ($fromAsset !== null) {
                 $this->checkWarranty->handle($ticket, $actor, $fromAsset['status'], $fromAsset['expires_on'], fromAsset: true);
             } elseif ($ticket->warranty_checked_at === null) {
@@ -104,6 +110,7 @@ class QuickCloseTicket
                 $data['symptoms'] ? __('service.quick_close.symptoms').': '.implode(', ', $data['symptoms']) : null,
                 $data['solutions'] ? __('service.quick_close.solutions').': '.implode(', ', $data['solutions']) : null,
                 $data['note'] ?? null,
+                $unsigned ? __('service.quick_close.unsigned').(filled($data['unsigned_reason'] ?? null) ? ': '.trim($data['unsigned_reason']) : '') : null,
             ])->filter()->implode("\n");
             // Signed off on paper with nothing typed: what was done is written on the sheet.
             if ($cause === '' && $sheet !== null) {
@@ -126,10 +133,12 @@ class QuickCloseTicket
                 $ticket->addMediaFromString($png)->usingFileName('tech-signature.png')
                     ->withCustomProperties(['signer' => $actor->name, 'signed_at' => now()->toIso8601String(), 'by' => $actor->name])
                     ->toMediaCollection(Ticket::TECH_SIGNATURE);
-                $png = base64_decode(substr($data['signature'], strlen('data:image/png;base64,')), true);
-                $ticket->addMediaFromString($png)->usingFileName('signature.png')
-                    ->withCustomProperties(['signer' => $approver, 'signed_at' => now()->toIso8601String()])
-                    ->toMediaCollection(Ticket::SIGNATURE);
+                if (! $unsigned) {
+                    $png = base64_decode(substr($data['signature'], strlen('data:image/png;base64,')), true);
+                    $ticket->addMediaFromString($png)->usingFileName('signature.png')
+                        ->withCustomProperties(['signer' => $approver, 'signed_at' => now()->toIso8601String()])
+                        ->toMediaCollection(Ticket::SIGNATURE);
+                }
             }
 
             $ticket->forceFill(['closed_lat' => $data['lat'] ?? null, 'closed_lng' => $data['lng'] ?? null])->save();

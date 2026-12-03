@@ -81,6 +81,9 @@ class TicketCloseController extends Controller
             // PNGs drawn on the screen, as data URLs, at most about 300 KB: the technician's, then the customer's.
             'tech_signature' => ['nullable', 'string', 'starts_with:data:image/png;base64,', 'max:400000'],
             'signature' => ['nullable', 'string', 'starts_with:data:image/png;base64,', 'max:400000'],
+            // Or the customer does not sign at all (gone, refused): the technician signs, and says why if they can.
+            'unsigned' => ['boolean'],
+            'unsigned_reason' => ['nullable', 'string', 'max:500'],
             // Or a photo of the printed job sheet the customer filled in and signed.
             'signed_sheet' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::PHOTO_KB],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
@@ -98,6 +101,7 @@ class TicketCloseController extends Controller
             ...$data,
             'symptoms' => $data['symptoms'] ?? [],
             'solutions' => $data['solutions'] ?? [],
+            'unsigned' => (bool) ($data['unsigned'] ?? false),
         ], ['before' => $request->file('before', []), 'after' => $request->file('after', []), 'signed_sheet' => $request->file('signed_sheet')]);
 
         return redirect()->route('service.tickets.show', $ticket)->with('success', __('service.quick_close.done', ['no' => $ticket->ticket_no])

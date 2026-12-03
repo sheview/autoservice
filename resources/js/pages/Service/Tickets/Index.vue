@@ -12,7 +12,7 @@ import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, CircleCheck } from 'lucide-vue-next';
 
 interface TicketRow {
     ulid: string;
@@ -26,6 +26,7 @@ interface TicketRow {
     resolve_due_at: string | null;
     sla: { response: string; resolve: string };
     created_at: string;
+    can_close: boolean;
 }
 
 interface Filters {
@@ -138,6 +139,9 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 </button>
                                 <span v-else>{{ t(column.label) }}</span>
                             </th>
+                            <th class="px-4 py-2">
+                                <span class="sr-only">{{ t('close.title') }}</span>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -167,9 +171,18 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 </div>
                             </td>
                             <td class="whitespace-nowrap px-4 py-2 text-xs text-muted-foreground">{{ dateTime(ticket.created_at) }}</td>
+                            <td class="px-4 py-2 text-right">
+                                <!-- Straight to the one-page close (symptoms, fix, parts, signature). -->
+                                <Button v-if="ticket.can_close" size="sm" as-child>
+                                    <Link :href="route('service.tickets.close', ticket.ulid)">
+                                        <CircleCheck class="h-4 w-4" />
+                                        {{ t('close.title') }}
+                                    </Link>
+                                </Button>
+                            </td>
                         </tr>
                         <tr v-if="tickets.data.length === 0">
-                            <td :colspan="columns.length" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_results') }}</td>
+                            <td :colspan="columns.length + 1" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_results') }}</td>
                         </tr>
                     </tbody>
                 </table>

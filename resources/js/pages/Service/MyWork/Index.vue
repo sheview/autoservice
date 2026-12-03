@@ -264,7 +264,7 @@ const timeText = (item: WorkItem) =>
 
             <div class="grid gap-6 lg:grid-cols-[minmax(280px,360px)_1fr]">
                 <!-- To do -->
-                <section v-if="showDone" class="order-2 space-y-4 lg:order-1">
+                <section v-if="showDone" class="order-2 min-w-0 space-y-4 lg:order-1">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="font-semibold">{{ t('my_work.done_title') }}</h3>
                         <button type="button" class="shrink-0 text-xs text-primary hover:underline" @click="showDone = false">
@@ -293,12 +293,12 @@ const timeText = (item: WorkItem) =>
                                         }}
                                     </span>
                                 </span>
-                                <RequestStatusBadge v-if="item.status" :status="item.status" />
+                                <RequestStatusBadge v-if="item.status" class="shrink-0" :status="item.status" />
                             </Link>
                         </li>
                     </ul>
                 </section>
-                <section v-else class="order-2 space-y-4 lg:order-1">
+                <section v-else class="order-2 min-w-0 space-y-4 lg:order-1">
                     <h3 class="font-semibold">{{ t('my_work.todo') }}</h3>
                     <p v-if="!todo.length" class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
                         {{ t('my_work.nothing') }}
@@ -317,7 +317,7 @@ const timeText = (item: WorkItem) =>
                                         :is="item.href ? Link : 'button'"
                                         :href="item.href ?? undefined"
                                         type="button"
-                                        class="flex w-full items-start gap-3 rounded-lg border p-3 text-left text-sm transition hover:bg-muted/50"
+                                        class="flex min-w-0 flex-1 items-start gap-3 rounded-lg border p-3 text-left text-sm transition hover:bg-muted/50"
                                         @click="!item.href && openEdit(item)"
                                     >
                                         <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="dotClass(item)" />
@@ -345,7 +345,7 @@ const timeText = (item: WorkItem) =>
                                                 {{ t('my_work.progress', { done: item.progress.done, total: item.progress.total }) }}
                                             </span>
                                         </span>
-                                        <TicketStatusBadge v-if="item.kind === 'ticket' && item.status" :status="item.status" />
+                                        <TicketStatusBadge v-if="item.kind === 'ticket' && item.status" class="shrink-0" :status="item.status" />
                                     </component>
                                     <Link
                                         v-if="item.close_href"
@@ -363,7 +363,7 @@ const timeText = (item: WorkItem) =>
                 </section>
 
                 <!-- Calendar -->
-                <section class="order-1 space-y-4 lg:order-2">
+                <section class="order-1 min-w-0 space-y-4 lg:order-2">
                     <!-- One calendar: whose work it shows -->
                     <div v-if="views.length > 1" class="flex flex-wrap items-center gap-3">
                         <div class="inline-flex rounded-lg border bg-muted/40 p-1" role="tablist" :aria-label="t('my_work.view_label')">

@@ -85,6 +85,8 @@ class TicketController extends Controller
                 // For a datetime-local input, in the app's time zone.
                 'appointment_at' => $ticket->appointment_at?->timezone(config('app.timezone'))->format('Y-m-d\TH:i'),
                 'created_at' => $ticket->created_at->toIso8601String(),
+                // A "close" button on the row: straight to the one-page close while the job can still be closed there.
+                'can_close' => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true) && $user->can('resolve', $ticket),
             ]),
             'filters' => $filters,
             'statuses' => Ticket::STATUSES,
