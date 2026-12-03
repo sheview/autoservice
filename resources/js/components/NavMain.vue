@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
+import {
+    SidebarGroup,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuBadge,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    useSidebar,
+} from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronDown } from 'lucide-vue-next';
@@ -87,6 +95,13 @@ const isOpen = (section: { label: string | null; items: NavItem[] }) =>
                         <span>{{ item.title }}</span>
                     </Link>
                 </SidebarMenuButton>
+                <!-- Open work of their own (MyOpenWorkCounts); hidden when shrunk to icons. -->
+                <SidebarMenuBadge
+                    v-if="item.badge"
+                    class="top-2 rounded-full bg-rose-500 px-1.5 font-semibold text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white"
+                >
+                    {{ item.badge > 99 ? '99+' : item.badge }}
+                </SidebarMenuBadge>
             </SidebarMenuItem>
         </SidebarMenu>
     </SidebarGroup>

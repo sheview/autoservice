@@ -2,6 +2,8 @@
 // Every page mounts its own layout, so the sidebar is built anew on each visit and would jump back
 // to the top. Its scroll position is kept here (module scope outlives the component) and put back.
 let savedScroll = 0;
+// The numbers after the items arrive after the page (a deferred prop): the last ones are shown meanwhile, not none.
+let savedCounts: Record<string, number> = {};
 </script>
 
 <script setup lang="ts">
@@ -21,9 +23,9 @@ import {
     Building2,
     CalendarCheck,
     CalendarDays,
-    DatabaseBackup,
     Circle,
     ClipboardList,
+    DatabaseBackup,
     DoorOpen,
     FileText,
     FolderKanban,
@@ -108,6 +110,11 @@ const icons: Record<string, LucideIcon> = {
 // (ModuleTabs). Each page of a set marks one entry current: its pinned page, else a pinned page of
 // its tab, else the set's entry. A set named in nav_sets (settings) shows that name and a gear —
 // unless the user may open only one page of it (a technician: the branches), which keeps its own name.
+const counts = computed(() => {
+    if (page.props.navCounts) savedCounts = page.props.navCounts;
+    return page.props.navCounts ?? savedCounts;
+});
+
 const mainNavItems = computed<NavItem[]>(() => {
     const navigation = page.props.navigation;
     const setOf = (item: { tab: string | null }) => item.tab?.split('.')[0] ?? null;
@@ -132,7 +139,14 @@ const mainNavItems = computed<NavItem[]>(() => {
         const named = set && !item.pinned && pages > 1 ? t(`nav_sets.${set}`) : '';
         return named && named !== `nav_sets.${set}`
             ? { title: named, href: item.href, icon: Settings, group: item.group, also }
-            : { title: item.title, href: item.href, icon: icons[item.icon] ?? Circle, group: item.group, also };
+            : {
+                  title: item.title,
+                  href: item.href,
+                  icon: icons[item.icon] ?? Circle,
+                  group: item.group,
+                  also,
+                  badge: counts.value[item.href],
+              };
     });
 });
 </script>

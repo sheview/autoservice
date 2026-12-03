@@ -5,9 +5,11 @@ namespace App\Http\Middleware;
 use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Platform\Support\Modules;
+use App\Modules\Service\Actions\MyOpenWorkCounts;
 use App\Modules\Tenancy\Support\Subscription;
 use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -59,6 +61,11 @@ class HandleInertiaRequests extends Middleware
             ],
             // Sidebar from config/modules.php, filtered by permission and the tenant's modules.
             'navigation' => fn () => $user ? app(Modules::class)->navigation($permissions(), $user->customer_id !== null, $user) : [],
+            // Open work of their own after some sidebar items: href => count (MyOpenWorkCounts). Deferred: the
+            // page shows first and the numbers follow in a request of their own, so no page waits on them.
+            'navCounts' => Inertia::defer(fn () => $user ? collect(app(MyOpenWorkCounts::class)->handle($user))
+                ->mapWithKeys(fn (int $count, string $route) => [route($route, absolute: false) => $count])
+                ->all() : []),
             'tenant' => $tenant ? ['name' => $tenant->name, 'is_platform' => $tenant->is_platform, 'is_sample' => $tenant->is_sample] : null,
             'impersonation' => $impersonation->active() ? ['tenant' => ['name' => $impersonation->tenant()->name]] : null,
             // Companies this person also works in (one account each, LinkedAccounts); empty for most people.

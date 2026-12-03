@@ -19,6 +19,8 @@ export interface NavItem {
     group?: string | null;
     // Other pages it stands for (the tabs of its set): it is marked current on those too.
     also?: string[];
+    // Open work of the person's own, shown after the title (0 or none = no number).
+    badge?: number;
 }
 
 export interface SharedData {
@@ -34,6 +36,8 @@ export interface SharedData {
     // tab: "{set}.{tab}" — shown as a tab bar on top of the pages of the set (ModuleTabs), not in the sidebar
     // pinned: a page of a tab set that stays in the sidebar too
     navigation: { title: string; href: string; icon: string; group: string | null; tab: string | null; pinned: boolean }[];
+    /** Open work of the person's own after some sidebar items: href => count. Deferred: undefined until it arrives. */
+    navCounts?: Record<string, number>;
     flash: { success: string | null; error: string | null; warning?: string | null };
     /** The company's paid period; null for the platform tenant and customer accounts. */
     subscription: {
