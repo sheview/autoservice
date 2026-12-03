@@ -173,7 +173,9 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                 <span class="text-xs text-muted-foreground">{{ t('tickets.ready_hint') }}</span>
             </div>
 
-            <div class="overflow-x-auto rounded-md border">
+            <!-- relative: the sr-only label of the last column is absolutely positioned; without it the label
+                 escapes this scroll box, the page grows past a phone's width and Safari zooms the page out. -->
+            <div class="relative overflow-x-auto rounded-md border">
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left">
                         <tr>
