@@ -4,7 +4,7 @@ namespace App\Modules\Platform\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Asset\Actions\AssetTrend;
-use App\Modules\Contract\Actions\MapPlaces;
+use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Contract\Actions\SearchContracts;
 use App\Modules\Identity\Support\DataScope;
 use App\Modules\Identity\Support\PermissionCatalog;
@@ -14,6 +14,7 @@ use App\Modules\Maintenance\Actions\PmDashboard;
 use App\Modules\Platform\Actions\PlatformDashboard;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\TicketDashboard;
+use App\Modules\Service\Actions\TicketInsights;
 use App\Modules\Service\Actions\TicketTrend;
 use App\Modules\Survey\Actions\SurveyReport;
 use App\Modules\Tenancy\Support\TenantContext;
@@ -28,8 +29,9 @@ use Inertia\Response;
  * null when its module is off or the user lacks its permission; each card counts only what the
  * user may see (the scoped searches of its module, e.g. a technician's own work). The platform
  * tenant has no company data, so its users get the shortcuts only. Without dashboard.view the
- * user is sent to the first page of their menu. ?tab=map shows the map of branches and customer
- * sites instead (its data is only loaded on that tab).
+ * user is sent to the first page of their menu. The ticket figures and breakdowns (insights) can
+ * be narrowed to the user's own work (?scope=mine) and, for staff who see customers, to one
+ * customer (?customer_id=); the yearly charts are not narrowed.
  */
 class DashboardController extends Controller
 {
@@ -51,7 +53,8 @@ class DashboardController extends Controller
         PartTrend $partTrend,
         TenantContext $context,
         PlatformDashboard $platformDashboard,
-        MapPlaces $mapPlaces,
+        TicketInsights $insights,
+        ListCustomers $listCustomers,
     ): Response|RedirectResponse {
         $user = $request->user();
         // The platform's own workspace: the customer companies instead of company work.
@@ -74,15 +77,20 @@ class DashboardController extends Controller
         $year = $request->integer('year', $thisYear);
         $year = $year >= self::FIRST_YEAR && $year <= $thisYear ? $year : $thisYear;
 
-        $mapAllowed = ! $platformHome && $mapPlaces->allowed($user);
-        $tab = $mapAllowed && $request->input('tab') === 'map' ? 'map' : 'overview';
+        $ticketsOn = $on('service', 'tickets.view');
+        // The customers to narrow the ticket figures to: staff who see customers.
+        $customers = $ticketsOn && $staff && $modules->enabled('contract') && $user->can('customers.view')
+            ? $listCustomers->handle(user: $user) : null;
+        $customerId = $request->integer('customer_id');
+        $filters = [
+            'scope' => $ticketsOn && $staff && $request->input('scope') === 'mine' ? 'mine' : 'all',
+            'customer_id' => $customers !== null && in_array($customerId, array_column($customers, 'id'), true) ? $customerId : null,
+        ];
+        $ticketFilters = ['customer_id' => $filters['customer_id'], 'assignee' => $filters['scope'] === 'mine' ? 'me' : null];
 
         return Inertia::render('Dashboard', [
-            'tab' => $tab,
-            'map' => $tab === 'map' ? fn () => $mapPlaces->handle($user, [
-                'customer_id' => $request->integer('customer_id') ?: null,
-                'province' => $request->string('province')->trim()->value() ?: null,
-            ]) : null,
+            'filters' => $filters,
+            'customers' => $customers,
             'platform' => $platformHome ? [
                 ...$platformDashboard->handle(),
                 'can' => ['manage' => $user->can('platform.tenants')],
@@ -110,7 +118,8 @@ class DashboardController extends Controller
                     ],
                 ];
             },
-            'tickets' => $on('service', 'tickets.view') ? $tickets->handle($user) : null,
+            'tickets' => $ticketsOn ? $tickets->handle($user, $ticketFilters) : null,
+            'insights' => $ticketsOn ? fn () => $insights->handle($user, $ticketFilters) : null,
             'pm' => $on('maintenance', 'pm-visits.view') ? $pm->handle($user) : null,
             // Within the user's contracts.view (a customer account: its own contracts).
             'contracts' => $on('contract', 'contracts.view') ? [
@@ -126,7 +135,7 @@ class DashboardController extends Controller
             'can' => [
                 'createTicket' => $modules->enabled('service') && $user->can('tickets.create'),
                 'reports' => $on('reporting', 'reports.view'),
-                'map' => $mapAllowed,
+                'scope' => $ticketsOn && $staff,
             ],
         ]);
     }
