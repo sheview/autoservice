@@ -5,6 +5,8 @@ namespace App\Modules\Platform\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Support\Sso;
 use App\Modules\Platform\Actions\CreateTenant;
+use App\Modules\Platform\Actions\DeleteTenant;
+use App\Modules\Platform\Actions\RestoreTenant;
 use App\Modules\Platform\Actions\UpdateTenant;
 use App\Modules\Platform\Http\Requests\TenantRequest;
 use App\Modules\Platform\Support\Impersonation;
@@ -51,6 +53,25 @@ class TenantController extends Controller
         $updateTenant->handle($tenant, $request->validated(), $request->user());
 
         return redirect()->route('platform.impersonation.index')->with('success', __('platform.tenants.updated', ['tenant' => $tenant->name]));
+    }
+
+    /** Removes a company whose paid period has ended (soft delete, DeleteTenant). */
+    public function destroy(Request $request, Tenant $tenant, Impersonation $impersonation, DeleteTenant $deleteTenant): RedirectResponse
+    {
+        $this->authorizePlatform($request, $impersonation);
+        $deleteTenant->handle($tenant, $request->user());
+
+        return redirect()->route('platform.impersonation.index', ['tab' => 'deleted'])
+            ->with('success', __('platform.tenants.deleted', ['tenant' => $tenant->name]));
+    }
+
+    public function restore(Request $request, Tenant $tenant, Impersonation $impersonation, RestoreTenant $restoreTenant): RedirectResponse
+    {
+        $this->authorizePlatform($request, $impersonation);
+        $restoreTenant->handle($tenant, $request->user());
+
+        return redirect()->route('platform.impersonation.index', ['tab' => 'expired'])
+            ->with('success', __('platform.tenants.restored', ['tenant' => $tenant->name]));
     }
 
     private function form(?Tenant $tenant): Response

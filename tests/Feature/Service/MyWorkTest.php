@@ -164,34 +164,78 @@ it('falls back to the user\'s own work for a view they may not open', function (
         ->where('views', fn ($views) => ! collect($views)->contains('pm')));
 });
 
-it('lists the approved requests still to hand out for whoever hands things out, on the day they are needed', function () {
-    $purchasing = userWithRole('purchasing');
-    $admin = userWithRole('admin_company');
+it('puts a sent request on the my work of everyone who may approve it, then only on its approver\'s, and the finished one on the done card', function () {
+    $buyer = userWithRole('purchasing', ['name' => 'Buyer One']);
+    $buyer2 = userWithRole('purchasing', ['name' => 'Buyer Two']);
     $cables = createAsset(createAssetCategory(['name' => 'Cable']), ['name' => 'LAN cable', 'quantity' => 10, 'unit' => 'เส้น', 'status' => 'spare']);
     $this->actingAs($this->helpdesk)->post('/checkout-requests', [
         'work_orders' => [workOrderFile()], 'borrower_user_id' => $this->tech->id, 'purpose' => 'Site', 'needed_by' => '2026-06-08', 'submit' => true,
         'items' => [['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'asset', 'asset_id' => $cables->id, 'qty' => 3, 'checkout_type' => 'issue']],
     ])->assertSessionHasNoErrors();
     $request = CheckoutRequest::sole();
-    $key = "hand-out-{$request->id}";
+    $todo = fn (User $user) => collect($this->actingAs($user)->get('/my-work')->assertOk()->viewData('page')['props']['todo']);
+    $done = fn (User $user) => collect($this->actingAs($user)->get('/my-work')->viewData('page')['props']['done']);
+    $none = fn (User $user) => $done($user)->isEmpty();
 
-    // Waiting for approval: not yet theirs.
-    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
-        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+    // Waiting for approval: on the list of every purchaser (and the admin), right away.
+    foreach ([$buyer, $buyer2, userWithRole('admin_company')] as $approver) {
+        $item = $todo($approver)->firstWhere('key', "approve-{$request->id}");
+        expect($item)->not->toBeNull()
+            ->and($item['kind'])->toBe('approve')
+            ->and($item['date'])->toBe('2026-06-08')
+            ->and($item['overdue'])->toBeTrue()
+            ->and($item['notes'])->toContain('LAN cable × 3');
+    }
+    // Not for someone who may not approve, nor hand out yet.
+    expect($todo($this->other)->pluck('key'))->not->toContain("approve-{$request->id}")
+        ->and($todo($this->helpdesk)->pluck('key'))->not->toContain("approve-{$request->id}", "hand-out-{$request->id}");
 
-    $this->actingAs($admin)->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
-    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
-        ->where('todo', fn ($todo) => ($item = collect($todo)->firstWhere('key', $key)) !== null
-            && $item['kind'] === 'hand_out' && $item['date'] === '2026-06-08' && $item['overdue'] === true
-            && str_contains($item['notes'], 'LAN cable × 3')));
+    // The first purchaser approves: from now on it is theirs alone.
+    $this->actingAs($buyer)->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
+    expect($todo($buyer)->firstWhere('key', "hand-out-{$request->id}"))->not->toBeNull()
+        ->and($todo($buyer)->pluck('key'))->not->toContain("approve-{$request->id}")
+        ->and($todo($buyer2)->pluck('key'))->not->toContain("approve-{$request->id}", "hand-out-{$request->id}")
+        ->and($todo($this->helpdesk)->pluck('key'))->not->toContain("hand-out-{$request->id}")
+        ->and($none($buyer))->toBeTrue();
 
-    // Someone who does not hand things out does not get it.
-    $this->actingAs($this->other)->get('/my-work')->assertInertia(fn (Assert $page) => $page
-        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+    // Handed out in full: off the to-do list, onto the approver's done card (no one else's).
+    $line = $request->items()->sole();
+    $this->actingAs($buyer)->post("/checkout-items/{$line->id}/fulfill", ['qty' => 3])->assertSessionHasNoErrors();
+    expect($todo($buyer)->pluck('key'))->not->toContain("hand-out-{$request->id}")
+        ->and($done($buyer)->pluck('key')->all())->toBe(["done-{$request->id}"])
+        ->and($done($buyer)->first()['status'])->toBe(CheckoutRequest::STATUS_FULFILLED)
+        ->and($none($buyer2))->toBeTrue();
 
-    // Handed out in full: gone.
-    $item = $request->items()->sole();
-    $this->actingAs($purchasing)->post("/checkout-items/{$item->id}/fulfill", ['qty' => 3])->assertSessionHasNoErrors();
-    $this->actingAs($purchasing)->get('/my-work')->assertInertia(fn (Assert $page) => $page
-        ->where('todo', fn ($todo) => ! collect($todo)->contains('key', $key)));
+    // Over 30 days later it has left the done card.
+    $this->travelTo('2026-07-15 10:00');
+    expect($none($buyer))->toBeTrue();
+});
+
+it('still gives a request approved by someone who does not hand out, or automatically, to everyone who hands out', function () {
+    $buyer = userWithRole('purchasing');
+    $approverOnly = userWithRole('helpdesk');
+    $approverOnly->roles->first()->givePermissionTo('asset-checkouts.approve');
+    $approverOnly->roles->first()->revokePermissionTo('asset-checkouts.fulfill');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $cables = createAsset(createAssetCategory(), ['name' => 'LAN cable', 'quantity' => 10, 'status' => 'spare']);
+    $this->actingAs($this->tech)->post('/checkout-requests', [
+        'work_orders' => [workOrderFile()], 'borrower_user_id' => $this->tech->id, 'purpose' => 'Site', 'submit' => true,
+        'items' => [['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'asset', 'asset_id' => $cables->id, 'qty' => 1, 'checkout_type' => 'issue']],
+    ])->assertSessionHasNoErrors();
+    $request = CheckoutRequest::sole();
+
+    $this->actingAs($approverOnly->fresh())->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
+    $this->actingAs($buyer)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => collect($todo)->contains('key', "hand-out-{$request->id}")));
+});
+
+it('never shows another company\'s requests to approve', function () {
+    $buyer = userWithRole('purchasing');
+    asTenant(createTenant('other'), function () {
+        $tech = userWithRole('technician');
+        CheckoutRequest::create(['request_no' => 'RQ-THEIRS', 'status' => CheckoutRequest::STATUS_PENDING, 'borrower_user_id' => $tech->id, 'borrower_name' => 'Them', 'submitted_at' => now()]);
+    });
+
+    $this->actingAs($buyer)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => collect($todo)->where('kind', 'approve')->isEmpty()));
 });

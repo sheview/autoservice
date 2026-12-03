@@ -56,6 +56,7 @@ class MyWorkController extends Controller
             'marks' => (object) $team['marks'],
             'options' => (object) $team['options'],
             'todo' => $mine['todo'],
+            'done' => $mine['done'],
         ]);
     }
 

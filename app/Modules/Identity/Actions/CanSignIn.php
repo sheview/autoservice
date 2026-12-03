@@ -37,6 +37,10 @@ class CanSignIn
         }
 
         $tenant = $user->tenant;
+        // Their company was removed by the platform (soft deleted): nobody of it signs in.
+        if ($user->tenant_id !== null && $tenant === null) {
+            return false;
+        }
         $methods = match (true) {
             $user->customer_id !== null => [self::PASSWORD],
             (bool) $tenant?->is_platform => [self::PASSWORD, self::SSO],

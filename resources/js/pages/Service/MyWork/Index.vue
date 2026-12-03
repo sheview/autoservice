@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
 import StatTile from '@/components/StatTile.vue';
 import TicketStatusBadge from '@/components/TicketStatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import {
     ChevronLeft,
     ChevronRight,
     CircleCheck,
+    CircleCheckBig,
     ClipboardList,
     Lock,
     Plus,
@@ -27,7 +29,7 @@ import { computed, reactive, ref, watch } from 'vue';
 
 interface WorkItem {
     key: string;
-    kind: 'ticket' | 'pm' | 'hand_out' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
+    kind: 'ticket' | 'pm' | 'approve' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
     id?: number;
     title: string;
     date: string;
@@ -66,6 +68,8 @@ const props = defineProps<{
         rooms?: { ulid: string; name: string; customer: string }[];
     };
     todo: WorkItem[];
+    // Issue/loan requests the user decided on that are finished (last 30 days): the "done" card.
+    done: WorkItem[];
 }>();
 
 const page = usePage<SharedData>();
@@ -138,22 +142,26 @@ const buckets = computed(() => [
     { key: 'week', items: props.todo.filter((i) => !i.overdue && i.date > props.today && i.date <= weekEnd.value) },
     { key: 'later', items: props.todo.filter((i) => !i.overdue && i.date > weekEnd.value) },
 ]);
+// The "done" card swaps the to-do list for the finished requests.
+const showDone = ref(false);
 
 // --- colours: few, by kind (a contract's start and end apart); an overdue job stands out ---
-type Tone = 'ticket' | 'pm' | 'hand_out' | 'loan' | 'personal' | 'contract_start' | 'contract_end' | 'pm_projected' | 'room';
+type Tone = 'ticket' | 'pm' | 'approve' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract_start' | 'contract_end' | 'pm_projected' | 'room';
 // The legend shows the kinds this view can have.
 const tones = computed<Tone[]>(() =>
     props.view === 'pm'
         ? ['pm', 'pm_projected']
         : props.view === 'room'
           ? ['room']
-          : ['ticket', 'pm', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
+          : ['ticket', 'pm', 'approve', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
 );
 const toneOf = (item: WorkItem): Tone => (item.kind === 'contract' ? (item.when as Tone) : item.kind);
 const toneChip: Record<Tone, string> = {
     ticket: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100',
     pm: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100',
+    approve: 'bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100',
     hand_out: 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-100',
+    done: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
     loan: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
     personal: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100',
     contract_start: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-100',
@@ -164,7 +172,9 @@ const toneChip: Record<Tone, string> = {
 const toneDot: Record<Tone, string> = {
     ticket: 'bg-sky-500',
     pm: 'bg-teal-500',
+    approve: 'bg-fuchsia-500',
     hand_out: 'bg-orange-500',
+    done: 'bg-green-500',
     loan: 'bg-amber-500',
     personal: 'bg-emerald-500',
     contract_start: 'bg-violet-500',
@@ -231,7 +241,7 @@ const timeText = (item: WorkItem) =>
             </p>
 
             <!-- At a glance -->
-            <div class="grid gap-3 sm:max-w-3xl sm:grid-cols-3">
+            <div class="grid gap-3 sm:grid-cols-2 lg:max-w-5xl lg:grid-cols-4">
                 <StatTile
                     v-for="b in buckets.slice(0, 3)"
                     :key="b.key"
@@ -241,11 +251,54 @@ const timeText = (item: WorkItem) =>
                     :tone="glance[b.key as keyof typeof glance].tone"
                     :alert="b.key === 'overdue' && b.items.length > 0"
                 />
+                <button
+                    type="button"
+                    class="rounded-xl text-left outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
+                    :class="showDone ? 'ring-2 ring-emerald-400' : ''"
+                    :aria-pressed="showDone"
+                    @click="showDone = !showDone"
+                >
+                    <StatTile :label="t('my_work.done')" :value="done.length" :icon="CircleCheckBig" tone="emerald" class="h-full hover:shadow-md" />
+                </button>
             </div>
 
             <div class="grid gap-6 lg:grid-cols-[minmax(280px,360px)_1fr]">
                 <!-- To do -->
-                <section class="order-2 space-y-4 lg:order-1">
+                <section v-if="showDone" class="order-2 space-y-4 lg:order-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-semibold">{{ t('my_work.done_title') }}</h3>
+                        <button type="button" class="shrink-0 text-xs text-primary hover:underline" @click="showDone = false">
+                            {{ t('my_work.back_to_todo') }}
+                        </button>
+                    </div>
+                    <p v-if="!done.length" class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                        {{ t('my_work.done_none') }}
+                    </p>
+                    <ul v-else class="space-y-2">
+                        <li v-for="item in done" :key="item.key">
+                            <Link
+                                :href="item.href ?? ''"
+                                class="flex w-full items-start gap-3 rounded-lg border p-3 text-left text-sm transition hover:bg-muted/50"
+                            >
+                                <span class="mt-1.5 size-2 shrink-0 rounded-full bg-green-500" />
+                                <span class="min-w-0 flex-1">
+                                    <span class="block truncate">{{ item.title }}</span>
+                                    <span class="block text-xs text-muted-foreground">
+                                        {{ t(`my_work.when.${item.when}`) }} ·
+                                        {{
+                                            new Date(`${item.date}T00:00:00`).toLocaleDateString('th-TH-u-ca-gregory', {
+                                                day: 'numeric',
+                                                month: 'short',
+                                            })
+                                        }}
+                                    </span>
+                                </span>
+                                <RequestStatusBadge v-if="item.status" :status="item.status" />
+                            </Link>
+                        </li>
+                    </ul>
+                </section>
+                <section v-else class="order-2 space-y-4 lg:order-1">
                     <h3 class="font-semibold">{{ t('my_work.todo') }}</h3>
                     <p v-if="!todo.length" class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
                         {{ t('my_work.nothing') }}

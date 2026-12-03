@@ -261,7 +261,7 @@ class PermissionCatalog
             ],
         ],
         // Buys what was asked for: orders, takes deliveries, registers them as assets or parts
-        // and hands them out. Deciding on requests stays with whoever holds purchase-requests.approve.
+        // and hands them out. Deciding on purchase requests stays with whoever holds purchase-requests.approve.
         'purchasing' => [
             'label' => 'ฝ่ายจัดซื้อ',
             'grants' => [
@@ -271,7 +271,8 @@ class PermissionCatalog
                 // Fixes and removes what it registered (or anyone did); every change is in the activity log.
                 'assets.view' => 'all', 'assets.create' => 'all', 'assets.update' => 'all', 'assets.delete' => 'all',
                 'asset-categories.view' => 'all',
-                'asset-checkouts.view' => 'all', 'asset-checkouts.create' => 'all', 'asset-checkouts.fulfill' => 'all',
+                // Decides on issue/loan requests too: whoever approves one hands it out (MyWork).
+                'asset-checkouts.view' => 'all', 'asset-checkouts.create' => 'all', 'asset-checkouts.approve' => 'all', 'asset-checkouts.fulfill' => 'all',
                 'parts.view' => 'all', 'parts.create' => 'all', 'parts.update' => 'all',
                 'stock-movements.view' => 'all', 'stock-movements.create' => 'all',
                 'contracts.view' => 'all',

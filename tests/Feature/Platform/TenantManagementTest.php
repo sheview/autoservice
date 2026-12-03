@@ -106,3 +106,69 @@ it('keeps company management for the superadmin at home', function () {
     // the platform tenant itself is not a company to edit
     $this->actingAs($this->superadmin)->get("/platform/tenants/{$this->superadmin->tenant->ulid}/edit")->assertNotFound();
 });
+
+it('lists companies whose paid period has ended on their own tab, deletes them softly, keeps their users out and brings them back', function () {
+    $this->travelTo('2026-06-10 10:00');
+    $running = createTenant('running');
+    $running->update(['subscription_ends_on' => '2026-12-31']);
+    $open = createTenant('open'); // no end date
+    $ended = createTenant('ended');
+    $ended->update(['subscription_ends_on' => '2026-06-09']);
+    $member = userWithRole('admin_company', ['email' => 'member@ended.test', 'password' => 'Password-123'], $ended);
+    $names = fn (string $tab) => collect($this->actingAs($this->superadmin)->get("/platform/impersonation?tab={$tab}")->assertOk()
+        ->viewData('page')['props']['tenants']['data'])->pluck('name')->all();
+
+    expect($names('active'))->toBe(['Default', 'Open', 'Running'])
+        ->and($names('expired'))->toBe(['Ended'])
+        ->and($names('deleted'))->toBe([]);
+    $this->actingAs($this->superadmin)->get('/platform/impersonation?tab=expired')->assertInertia(fn (Assert $page) => $page
+        ->where('filters.tab', 'expired')
+        ->where('tabs', ['active' => 3, 'expired' => 1, 'deleted' => 0])
+        ->where('tenants.data.0.deletable', true));
+
+    // A company still in its paid period is not deleted.
+    $this->actingAs($this->superadmin)->delete("/platform/tenants/{$running->ulid}")->assertSessionHasErrors('tenant');
+    $this->actingAs($this->superadmin)->delete("/platform/tenants/{$open->ulid}")->assertSessionHasErrors('tenant');
+    expect($running->fresh()->trashed())->toBeFalse();
+
+    $this->actingAs($this->superadmin)->delete("/platform/tenants/{$ended->ulid}")
+        ->assertRedirect(route('platform.impersonation.index', ['tab' => 'deleted']))->assertSessionHasNoErrors();
+    expect(Tenant::withTrashed()->find($ended->id)->trashed())->toBeTrue()
+        ->and($names('expired'))->toBe([])
+        ->and($names('deleted'))->toBe(['Ended'])
+        ->and(asTenant($this->superadmin->tenant, fn () => Activity::where('event', 'tenant_deleted')->count()))->toBe(1);
+    // Its records stay.
+    expect(User::withoutGlobalScopes()->whereKey($member->id)->exists())->toBeTrue();
+
+    // Its users can no longer sign in, nor can the platform enter it.
+    $this->post('/logout');
+    $this->post('/login', ['email' => 'member@ended.test', 'password' => 'Password-123'])->assertSessionHasErrors('email');
+    $this->assertGuest();
+    $this->actingAs($this->superadmin)->post("/platform/impersonation/{$ended->ulid}")->assertNotFound();
+
+    // Brought back: in the expired tab again, its users sign in (to a company still read-only/locked by its paid period).
+    $this->actingAs($this->superadmin)->post("/platform/tenants/{$ended->ulid}/restore")->assertSessionHasNoErrors();
+    expect($ended->fresh()->trashed())->toBeFalse()
+        ->and($names('expired'))->toBe(['Ended'])
+        ->and(asTenant($this->superadmin->tenant, fn () => Activity::where('event', 'tenant_restored')->count()))->toBe(1);
+    $this->post('/logout');
+    $this->post('/login', ['email' => 'member@ended.test', 'password' => 'Password-123'])->assertSessionHasNoErrors();
+});
+
+it('lets only who manages companies delete or restore one, never the platform itself', function () {
+    $this->travelTo('2026-06-10 10:00');
+    $ended = createTenant('ended');
+    $ended->update(['subscription_ends_on' => '2026-01-01']);
+    $companyAdmin = userWithRole('admin_company', [], $ended);
+
+    $this->actingAs($companyAdmin)->delete("/platform/tenants/{$ended->ulid}")->assertForbidden();
+    expect($ended->fresh()->trashed())->toBeFalse();
+
+    $platform = Tenant::where('is_platform', true)->sole();
+    $platform->update(['subscription_ends_on' => '2020-01-01']);
+    $this->actingAs($this->superadmin)->delete("/platform/tenants/{$platform->ulid}")->assertNotFound();
+
+    $ended->delete();
+    $this->actingAs($companyAdmin)->post("/platform/tenants/{$ended->ulid}/restore")->assertForbidden();
+    expect(Tenant::withTrashed()->find($ended->id)->trashed())->toBeTrue();
+});

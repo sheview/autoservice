@@ -9,6 +9,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 interface TenantRow {
     id: number;
@@ -18,11 +19,18 @@ interface TenantRow {
     company_code: string | null;
     status: string;
     subscription: NonNullable<SharedData['subscription']>;
+    // Expired tab: may be deleted (paid period ended). Deleted tab: the day it was deleted.
+    deletable: boolean;
+    deleted_at: string | null;
 }
+
+type Tab = 'active' | 'expired' | 'deleted';
 
 const props = defineProps<{
     tenants: Paginated<TenantRow>;
-    filters: { search: string };
+    filters: { search: string; tab: Tab };
+    // The tabs the user may open, with how many companies each holds.
+    tabs: Partial<Record<Tab, number>>;
 }>();
 
 const page = usePage<SharedData>();
@@ -32,6 +40,13 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: t('impersonation.title'), href: 
 const filters = useListFilters('platform.impersonation.index', props.filters);
 
 const enter = (tenant: TenantRow) => router.post(route('platform.impersonation.store', tenant.ulid));
+const remove = (tenant: TenantRow) =>
+    confirm(t('impersonation.delete_confirm', { name: tenant.name })) &&
+    router.delete(route('platform.tenants.destroy', tenant.ulid), { preserveScroll: true });
+const restore = (tenant: TenantRow) =>
+    confirm(t('impersonation.restore_confirm', { name: tenant.name })) &&
+    router.post(route('platform.tenants.restore', tenant.ulid), {}, { preserveScroll: true });
+const manages = computed(() => can('platform.tenants') && !page.props.impersonation);
 </script>
 
 <template>
@@ -49,6 +64,32 @@ const enter = (tenant: TenantRow) => router.post(route('platform.impersonation.s
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
                 {{ page.props.flash.success }}
             </p>
+
+            <p v-if="page.props.errors.tenant" class="rounded-md bg-red-50 px-4 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+                {{ page.props.errors.tenant }}
+            </p>
+
+            <!-- In use / paid period ended / deleted -->
+            <div class="flex flex-wrap gap-1 border-b" role="tablist">
+                <button
+                    v-for="(count, key) in tabs"
+                    :key="key"
+                    type="button"
+                    role="tab"
+                    :aria-selected="filters.tab === key"
+                    class="-mb-px border-b-2 px-4 py-2 text-sm transition"
+                    :class="
+                        filters.tab === key
+                            ? 'border-primary font-semibold text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground'
+                    "
+                    @click="filters.tab = key"
+                >
+                    {{ t(`impersonation.tabs.${key}`) }}
+                    <span class="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums">{{ count }}</span>
+                </button>
+            </div>
+            <p v-if="filters.tab !== 'active'" class="text-sm text-muted-foreground">{{ t(`impersonation.${filters.tab}_hint`) }}</p>
 
             <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('impersonation.search_placeholder')" />
 
@@ -86,9 +127,20 @@ const enter = (tenant: TenantRow) => router.post(route('platform.impersonation.s
                                 <span v-if="tenant.subscription.ends_on" class="ml-2 text-xs text-muted-foreground">
                                     {{ t('tenants.ends') }} {{ tenant.subscription.ends_on }}
                                 </span>
+                                <span v-if="tenant.deleted_at" class="ml-2 text-xs text-red-700 dark:text-red-400">
+                                    {{ t('impersonation.deleted_on') }} {{ tenant.deleted_at }}
+                                </span>
                             </td>
                             <td class="px-4 py-2 text-right">
-                                <div class="flex justify-end gap-2">
+                                <div v-if="filters.tab === 'deleted'" class="flex justify-end gap-2">
+                                    <Button v-if="manages" size="sm" variant="outline" @click="restore(tenant)">{{
+                                        t('impersonation.restore')
+                                    }}</Button>
+                                </div>
+                                <div v-else class="flex justify-end gap-2">
+                                    <Button v-if="manages && tenant.deletable" size="sm" variant="destructive" @click="remove(tenant)">
+                                        {{ t('impersonation.delete') }}
+                                    </Button>
                                     <Button v-if="can('platform.tenants') && !page.props.impersonation" size="sm" variant="ghost" as-child>
                                         <Link :href="route('platform.tenants.edit', tenant.ulid)">{{ t('tenants.manage') }}</Link>
                                     </Button>

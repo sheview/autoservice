@@ -45,6 +45,9 @@ Route::middleware(['auth'])->prefix('platform')->name('platform.')->group(functi
     Route::post('tenants', [TenantController::class, 'store'])->name('tenants.store');
     Route::get('tenants/{tenant:ulid}/edit', [TenantController::class, 'edit'])->name('tenants.edit');
     Route::put('tenants/{tenant:ulid}', [TenantController::class, 'update'])->name('tenants.update');
+    // Only a company whose paid period has ended; soft delete, brought back from the "deleted" tab.
+    Route::delete('tenants/{tenant:ulid}', [TenantController::class, 'destroy'])->name('tenants.destroy');
+    Route::post('tenants/{tenant:ulid}/restore', [TenantController::class, 'restore'])->withTrashed()->name('tenants.restore');
 
     Route::get('tenants/{tenant:ulid}/modules', [TenantModuleController::class, 'edit'])->name('tenants.modules.edit');
     Route::put('tenants/{tenant:ulid}/modules', [TenantModuleController::class, 'update'])->name('tenants.modules.update');

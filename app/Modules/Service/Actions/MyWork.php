@@ -2,6 +2,8 @@
 
 namespace App\Modules\Service\Actions;
 
+use App\Modules\Asset\Actions\CheckoutsHandled;
+use App\Modules\Asset\Actions\CheckoutsToApprove;
 use App\Modules\Asset\Actions\CheckoutsToHandOut;
 use App\Modules\Asset\Actions\LoansDueFor;
 use App\Modules\Contract\Actions\ContractMilestones;
@@ -16,8 +18,9 @@ use Carbon\CarbonImmutable;
 /**
  * A person's "my work": the tickets they are assigned (on their appointment day, else when the
  * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back,
- * the approved issue/loan requests waiting for them to hand out (whoever may hand out, e.g. purchasing), their own appointments,
- * and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what is still open (overdue / today / this week / later).
+ * the issue/loan requests waiting for a decision (whoever may approve, e.g. purchasing) and, once approved, to hand out (the approver),
+ * their own appointments, and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what
+ * is still open (overdue / today / this week / later); plus the requests they decided on that are finished ("done").
  * Dates are days in the app's time zone (Y-m-d), so the page needs no time zone sums.
  */
 class MyWork
@@ -32,7 +35,7 @@ class MyWork
     /**
      * @param  CarbonImmutable  $from  first day shown on the calendar
      * @param  CarbonImmutable  $to  last day shown on the calendar
-     * @return array{events: list<array<string, mixed>>, todo: list<array<string, mixed>>}
+     * @return array{events: list<array<string, mixed>>, todo: list<array<string, mixed>>, done: list<array<string, mixed>>}
      */
     public function handle(User $user, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -106,6 +109,24 @@ class MyWork
             ])
             : collect();
 
+        // Requests waiting for a decision, as soon as they are sent: for everyone who may approve them.
+        $toApprove = $this->modules->enabled('asset')
+            ? collect(app(CheckoutsToApprove::class)->handle($user))->map(fn (array $request) => [
+                'key' => "approve-{$request['id']}",
+                'kind' => 'approve',
+                'title' => trim($request['request_no'].' '.($request['borrower'] ?? '')),
+                'date' => $request['date'],
+                'time' => null,
+                'when' => $request['needed'] ? 'needed' : 'sent',
+                'status' => null,
+                'priority' => null,
+                'open' => true,
+                'overdue' => $request['needed'] && $request['date'] < $today->toDateString(),
+                'notes' => $request['items'],
+                'href' => route('asset.requests.show', $request['ulid']),
+            ])
+            : collect();
+
         // Only the owner's: personal events are never read for anyone else.
         $personal = PersonalEvent::query()
             ->where('user_id', $user->id)
@@ -169,7 +190,24 @@ class MyWork
             ])
             : collect();
 
-        $all = $tickets->concat($pm)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
+        $all = $tickets->concat($pm)->concat($toApprove)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
+
+        // Finished requests they decided on: a list of their own, to look back on (not on the calendar).
+        $done = $this->modules->enabled('asset')
+            ? collect(app(CheckoutsHandled::class)->handle($user))->map(fn (array $request) => [
+                'key' => "done-{$request['id']}",
+                'kind' => 'done',
+                'title' => trim($request['request_no'].' '.($request['borrower'] ?? '')),
+                'date' => $request['date'],
+                'time' => null,
+                'when' => 'finished',
+                'status' => $request['status'],
+                'priority' => null,
+                'open' => false,
+                'overdue' => false,
+                'href' => route('asset.requests.show', $request['ulid']),
+            ])
+            : collect();
         $inRange = fn (array $e) => $e['date'] >= $from->toDateString() && $e['date'] <= $to->toDateString();
 
         return [
@@ -179,6 +217,7 @@ class MyWork
                 ->sortBy(fn (array $e) => $e['date'].' '.($e['time'] ?? '00:00'))
                 ->values()
                 ->all(),
+            'done' => $done->values()->all(),
         ];
     }
 }
