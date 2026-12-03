@@ -6,6 +6,7 @@ use App\Modules\Asset\Actions\CheckoutsHandled;
 use App\Modules\Asset\Actions\CheckoutsToApprove;
 use App\Modules\Asset\Actions\CheckoutsToHandOut;
 use App\Modules\Asset\Actions\LoansDueFor;
+use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Contract\Actions\ContractMilestones;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
@@ -74,6 +75,11 @@ class MyWork
                         ? route('service.tickets.close', $ticket) : null,
                 ];
             });
+        // Running ones whose issue/loan requests are all done: only closing them is left ("ready to close").
+        $ready = $this->modules->enabled('asset') ? app(TicketCheckoutState::class)->ready($tickets
+            ->filter(fn (array $item) => in_array($item['status'], QuickCloseTicket::CLOSABLE, true))
+            ->map(fn (array $item) => (int) substr($item['key'], strlen('ticket-')))->values()->all()) : [];
+        $tickets = $tickets->map(fn (array $item) => $item + ['ready' => in_array((int) substr($item['key'], strlen('ticket-')), $ready, true)]);
 
         $loans = $this->modules->enabled('asset')
             ? collect($this->loansDueFor->handle($user->id, $to))->map(fn (array $loan) => [

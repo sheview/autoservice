@@ -30,7 +30,7 @@ it('takes parts out of stock only once the request for the job is approved and h
         ->component('Service/Tickets/Show')
         ->where('parts.items', [])
         ->where('parts.requests', [])
-        ->where('parts.requestUrl', route('asset.requests.create', ['ticket' => $this->ticket->id])));
+        ->where('checkoutUrl', route('asset.requests.create', ['ticket' => $this->ticket->id])));
 
     // no taking parts straight from the ticket any more
     expect($this->actingAs($this->tech)->post("{$this->url}/parts", ['part_id' => $this->ram->id, 'quantity' => 1])->status())->toBeIn([404, 405]);
@@ -100,7 +100,7 @@ it('only lets staff who work on the ticket give parts back, and shows customers 
 it('stops asking for parts once the ticket is closed or cancelled', function () {
     app(MoveTicket::class)->handle($this->ticket, 'cancel', $this->helpdesk, 'duplicate');
 
-    $this->actingAs($this->tech)->get($this->url)->assertInertia(fn (Assert $page) => $page->where('parts.requestUrl', null));
+    $this->actingAs($this->tech)->get($this->url)->assertInertia(fn (Assert $page) => $page->where('checkoutUrl', null));
 });
 
 it('takes back lent parts and spares after the job is closed', function () {
@@ -117,7 +117,7 @@ it('takes back lent parts and spares after the job is closed', function () {
     app(MoveTicket::class)->handle($this->ticket, 'approve', $this->admin);
 
     $this->actingAs($this->tech)->get($this->url)->assertInertia(fn (Assert $page) => $page
-        ->where('parts.requestUrl', null)->where('parts.canReturn', true));
+        ->where('checkoutUrl', null)->where('parts.canReturn', true));
     $this->actingAs($this->tech)->post("{$this->url}/parts/return", ['part_id' => $this->ram->id, 'quantity' => 3])->assertSessionHasNoErrors();
     $this->actingAs($this->tech)->post("{$this->url}/parts/return", ['part_id' => $this->ram->id, 'quantity' => 1])->assertSessionHasErrors('quantity');
 

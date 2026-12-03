@@ -13,8 +13,10 @@ use App\Modules\Service\Actions\CommentOnTicket;
 use App\Modules\Service\Actions\LinkTicketIp;
 use App\Modules\Service\Actions\MoveTicket;
 use App\Modules\Service\Actions\RenewTrackingToken;
+use App\Modules\Service\Actions\ResolveReadyTickets;
 use App\Modules\Service\Actions\ReviewReportedTicket;
 use App\Modules\Service\Actions\SaveRepairReport;
+use App\Modules\Service\Actions\SearchTickets;
 use App\Modules\Service\Actions\SetTicketAppointment;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TicketWorkflow;
@@ -61,6 +63,29 @@ class TicketActionController extends Controller
         $moveTicket->handle($ticket, $validated['action'], $request->user(), $validated['comment'] ?? null);
 
         return back()->with('success', __("service.tickets.moved.{$validated['action']}"));
+    }
+
+    /**
+     * Marks done the tickets ticked on the list whose issue/loan requests are all finished ("ready
+     * to close"); those the user may not finish, or not ready, are left and named.
+     */
+    public function resolveReady(Request $request, ResolveReadyTickets $resolve): RedirectResponse
+    {
+        $validated = $request->validate([
+            'tickets' => ['required', 'array', 'max:100'],
+            'tickets.*' => ['string', 'max:26'],
+        ]);
+
+        $tickets = SearchTickets::visibleTo(Ticket::query(), $request->user())->whereIn('ulid', $validated['tickets'])->get();
+        $result = $resolve->handle($tickets, $request->user());
+
+        $redirect = back();
+        if ($result['done'] !== []) {
+            $redirect = $redirect->with('success', __('service.delivered.bulk_done', ['count' => count($result['done'])]));
+        }
+
+        return $result['skipped'] === [] ? $redirect
+            : $redirect->with('warning', __('service.delivered.bulk_skipped', ['list' => implode(', ', $result['skipped'])]));
     }
 
     /**

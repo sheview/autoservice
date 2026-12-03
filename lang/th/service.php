@@ -122,6 +122,16 @@ return [
         'deleted' => 'ลบนัดหมายแล้ว',
     ],
 
+    // A ticket whose issue/loan requests are all done (ResolveCheckedOutTicket).
+    'delivered' => [
+        'report' => 'ส่งมอบตามใบเบิก :requests',
+        'report_used' => 'ใช้ของตามใบเบิก :requests',
+        'received_by' => '(ผู้รับ: :names)',
+        'not_ready' => 'ใบงาน :no ยังปิดจากใบเบิกไม่ได้ (ใบเบิกยังไม่จบ หรือใบงานไม่อยู่ในสถานะที่ปิดได้)',
+        'bulk_done' => 'ปรับเป็น "แก้ไขเสร็จ" แล้ว :count ใบ',
+        'bulk_skipped' => 'ข้ามใบงานเหล่านี้ (ยังไม่พร้อมปิด ไม่มีสิทธิ์ หรือต้องเช็กประกันก่อน): :list',
+    ],
+
     'quick_close' => [
         'fields' => [
             'symptoms' => 'อาการ',

@@ -11,8 +11,9 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CircleCheck } from 'lucide-vue-next';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { ArrowDown, ArrowUp, CircleCheck, PackageCheck } from 'lucide-vue-next';
+import { computed, ref, watch } from 'vue';
 
 interface TicketRow {
     ulid: string;
@@ -27,6 +28,8 @@ interface TicketRow {
     sla: { response: string; resolve: string };
     created_at: string;
     can_close: boolean;
+    // Its issue/loan requests are all done: only closing it is left.
+    ready: boolean;
 }
 
 interface Filters {
@@ -36,6 +39,7 @@ interface Filters {
     assignee: string | null;
     customer_id: number | null;
     sla: string | null;
+    ready: boolean | null;
     sort: string;
     direction: 'asc' | 'desc';
     [key: string]: unknown;
@@ -55,6 +59,30 @@ const page = usePage<SharedData>();
 const breadcrumbs: BreadcrumbItem[] = [{ title: t('tickets.title'), href: route('service.tickets.index') }];
 
 const filters = useListFilters('service.tickets.index', props.filters);
+
+// "Ready to close" rows ticked, to mark them done at once.
+const selectable = computed(() => props.tickets.data.filter((ticket) => ticket.ready && ticket.can_close));
+const selected = ref<string[]>([]);
+watch(
+    () => props.tickets.data,
+    () => (selected.value = selected.value.filter((ulid) => selectable.value.some((ticket) => ticket.ulid === ulid))),
+);
+const allSelected = computed(() => selectable.value.length > 0 && selected.value.length === selectable.value.length);
+const toggleAll = () => (selected.value = allSelected.value ? [] : selectable.value.map((ticket) => ticket.ulid));
+const resolving = ref(false);
+const resolveSelected = () => {
+    if (!selected.value.length || !window.confirm(t('tickets.ready_confirm', { count: selected.value.length }))) return;
+    router.post(
+        route('service.tickets.resolve-ready'),
+        { tickets: selected.value },
+        {
+            preserveScroll: true,
+            onStart: () => (resolving.value = true),
+            onFinish: () => (resolving.value = false),
+            onSuccess: () => (selected.value = []),
+        },
+    );
+};
 
 const sortBy = (column: string) => {
     filters.direction = filters.sort === column && filters.direction === 'desc' ? 'asc' : 'desc';
@@ -97,6 +125,9 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
                 {{ page.props.flash.success }}
             </p>
+            <p v-if="page.props.flash.warning" class="rounded-md bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                {{ page.props.flash.warning }}
+            </p>
 
             <div class="flex flex-wrap gap-3">
                 <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('tickets.search_placeholder')" />
@@ -123,6 +154,23 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                     <option :value="null">{{ t('tickets.all_customers') }}</option>
                     <option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option>
                 </select>
+                <!-- Running tickets whose issue/loan requests are all done -->
+                <Button :variant="filters.ready ? 'default' : 'outline'" @click="filters.ready = filters.ready ? null : true">
+                    <PackageCheck class="h-4 w-4" />
+                    {{ t('tickets.ready_filter') }}
+                </Button>
+            </div>
+
+            <div v-if="selectable.length" class="flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-4 py-2 text-sm">
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" :checked="allSelected" @change="toggleAll" />
+                    {{ t('tickets.ready_select_all', { count: selectable.length }) }}
+                </label>
+                <Button size="sm" :disabled="!selected.length || resolving" @click="resolveSelected">
+                    <CircleCheck class="h-4 w-4" />
+                    {{ t('tickets.ready_resolve', { count: selected.length }) }}
+                </Button>
+                <span class="text-xs text-muted-foreground">{{ t('tickets.ready_hint') }}</span>
             </div>
 
             <div class="overflow-x-auto rounded-md border">
@@ -147,6 +195,14 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                     <tbody>
                         <tr v-for="ticket in tickets.data" :key="ticket.ulid" class="border-t align-top">
                             <td class="whitespace-nowrap px-4 py-2 font-mono text-xs">
+                                <input
+                                    v-if="ticket.ready && ticket.can_close"
+                                    v-model="selected"
+                                    type="checkbox"
+                                    :value="ticket.ulid"
+                                    class="mr-2 align-middle"
+                                    :aria-label="ticket.ticket_no"
+                                />
                                 <Link :href="route('service.tickets.show', ticket.ulid)" class="text-primary underline-offset-4 hover:underline">
                                     {{ ticket.ticket_no }}
                                 </Link>
@@ -159,7 +215,16 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 </div>
                             </td>
                             <td class="px-4 py-2"><TicketPriorityBadge :priority="ticket.priority" /></td>
-                            <td class="px-4 py-2"><TicketStatusBadge :status="ticket.status" /></td>
+                            <td class="px-4 py-2">
+                                <TicketStatusBadge :status="ticket.status" />
+                                <span
+                                    v-if="ticket.ready"
+                                    class="mt-1 block w-fit whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                    :title="t('tickets.ready_title')"
+                                >
+                                    {{ t('tickets.ready') }}
+                                </span>
+                            </td>
                             <td class="px-4 py-2">{{ ticket.assignee ?? t('tickets.unassigned') }}</td>
                             <td class="px-4 py-2">
                                 <div class="flex flex-col">

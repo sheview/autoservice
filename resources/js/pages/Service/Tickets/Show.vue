@@ -131,10 +131,10 @@ const props = defineProps<{
     assignees: { id: number; name: string }[] | null;
     assigneeRoles: { name: string; label: string }[];
     // Parts on the job: those handed out (items) and the issue requests for it, which go through
-    // approval before stock moves; requestUrl opens a new one (null = the user may not ask).
+    // approval before stock moves (a new one: the "issue/loan" button on top, checkoutUrl).
     // A new issue/loan request for this job, filled in from it (null: the user may not ask).
     checkoutUrl: string | null;
-    parts: { items: TicketPart[]; requests: CheckoutRequestRow[]; requestUrl: string | null; canReturn: boolean } | null;
+    parts: { items: TicketPart[]; requests: CheckoutRequestRow[]; canReturn: boolean } | null;
     // Links for working without an account; null = the user may not manage them.
     fieldLinks: InstanceType<typeof TicketFieldLinks>['$props']['links'] | null;
     removedParts: {
@@ -213,7 +213,11 @@ const actionClass = (action: string) => (['cancel', 'reject', 'hold'].includes(a
 // --- assign / comment ----------------------------------------------------------
 const assign = useForm({ assignee_id: props.ticket.assignee_id, assignee_role: props.ticket.assignee_role });
 // One select for a person ("user:ID"), a role ("role:name") or no one ("").
-const currentAssignee = props.ticket.assignee_id ? `user:${props.ticket.assignee_id}` : props.ticket.assignee_role ? `role:${props.ticket.assignee_role}` : '';
+const currentAssignee = props.ticket.assignee_id
+    ? `user:${props.ticket.assignee_id}`
+    : props.ticket.assignee_role
+      ? `role:${props.ticket.assignee_role}`
+      : '';
 const assigneeChoice = computed({
     get: () => (assign.assignee_id ? `user:${assign.assignee_id}` : assign.assignee_role ? `role:${assign.assignee_role}` : ''),
     set: (value: string) => {
@@ -649,12 +653,7 @@ const stepBar = computed(() => {
                         <p v-else class="text-sm text-muted-foreground">{{ t('ticket_parts.none') }}</p>
 
                         <!-- Issue requests for this job: stock moves once one is approved and handed out -->
-                        <div class="flex items-center justify-between gap-2">
-                            <h4 class="text-xs font-medium text-muted-foreground">{{ t('ticket_parts.requests_title') }}</h4>
-                            <Button v-if="parts.requestUrl" size="sm" variant="outline" as-child>
-                                <Link :href="parts.requestUrl">+ {{ t('ticket_parts.request') }}</Link>
-                            </Button>
-                        </div>
+                        <h4 class="text-xs font-medium text-muted-foreground">{{ t('ticket_parts.requests_title') }}</h4>
                         <ul v-if="parts.requests.length" class="divide-y rounded-md border text-sm">
                             <li v-for="request in parts.requests" :key="request.ulid" class="flex flex-wrap items-center gap-2 px-3 py-2">
                                 <Link

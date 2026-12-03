@@ -2,11 +2,14 @@
 
 namespace App\Modules\Service;
 
+use App\Modules\Asset\Events\CheckoutRequestClosed;
 use App\Modules\Service\Console\AnonymizeReportersCommand;
 use App\Modules\Service\Console\NotifySlaBreachesCommand;
+use App\Modules\Service\Listeners\ResolveDeliveredTickets;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TrackingToken;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class ServiceServiceProvider extends ServiceProvider
@@ -18,6 +21,9 @@ class ServiceServiceProvider extends ServiceProvider
         Ticket::creating(function (Ticket $ticket): void {
             $ticket->tracking_token ??= TrackingToken::make();
         });
+
+        // A ticket only for deliveries is done once its issue/loan requests are.
+        Event::listen(CheckoutRequestClosed::class, ResolveDeliveredTickets::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([NotifySlaBreachesCommand::class, AnonymizeReportersCommand::class]);

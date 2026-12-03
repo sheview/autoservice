@@ -24,6 +24,7 @@ use Illuminate\Validation\ValidationException;
  *   - "hold" stops the resolve clock; leaving hold adds the business minutes spent on hold to
  *     hold_minutes and moves resolve_due_at
  *   - "reject" (the fix was not good enough) clears resolved_at; the resolve clock kept running
+ * $withoutWarranty: a job with no device to repair (a delivery, ResolveCheckedOutTicket) starts unchecked.
  */
 class MoveTicket
 {
@@ -35,14 +36,14 @@ class MoveTicket
         private CreateTicketSurvey $createSurvey,
     ) {}
 
-    public function handle(Ticket $ticket, string $action, User $actor, ?string $comment = null): Ticket
+    public function handle(Ticket $ticket, string $action, User $actor, ?string $comment = null, bool $withoutWarranty = false): Ticket
     {
         if (! TicketWorkflow::allows($ticket, $action)) {
             throw ValidationException::withMessages(['action' => __('service.tickets.not_allowed')]);
         }
         // Whether the repair is a warranty claim decides how the job is done: check it first. A
         // registered device with a warranty date answers it by itself; anything else is checked by hand.
-        if ($action === 'start' && $ticket->warranty_checked_at === null) {
+        if ($action === 'start' && $ticket->warranty_checked_at === null && ! $withoutWarranty) {
             $found = app(AssetWarranty::class)->handle($ticket);
             if ($found === null) {
                 throw ValidationException::withMessages(['action' => __('service.tickets.warranty_first')]);

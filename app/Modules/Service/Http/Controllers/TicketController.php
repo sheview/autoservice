@@ -10,6 +10,7 @@ use App\Modules\Asset\Actions\CheckoutRequestsOfTicket;
 use App\Modules\Asset\Actions\IpChoices;
 use App\Modules\Asset\Actions\IpLabels;
 use App\Modules\Asset\Actions\IpOfAsset;
+use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Contract\Actions\ContractLabels;
 use App\Modules\Contract\Actions\CoveringContracts;
 use App\Modules\Contract\Actions\ListCustomers;
@@ -73,6 +74,10 @@ class TicketController extends Controller
         $customerNames = collect($this->customers(withTrashed: true))->pluck('name', 'id');
         $assigneeNames = $this->userNames->handle($tickets->pluck('assignee_id')->all());
         $roleLabels = app(RolesWithPermission::class)->labels($tickets->pluck('assignee_role')->all());
+        // Running ones whose issue/loan requests are all done: "ready to close".
+        $ready = app(TicketCheckoutState::class)->ready($tickets->getCollection()
+            ->filter(fn (Ticket $ticket) => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all());
 
         return Inertia::render('Service/Tickets/Index', [
             'tickets' => $tickets->through(fn (Ticket $ticket) => [
@@ -87,6 +92,7 @@ class TicketController extends Controller
                 'created_at' => $ticket->created_at->toIso8601String(),
                 // A "close" button on the row: straight to the one-page close while the job can still be closed there.
                 'can_close' => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true) && $user->can('resolve', $ticket),
+                'ready' => in_array($ticket->id, $ready, true),
             ]),
             'filters' => $filters,
             'statuses' => Ticket::STATUSES,
@@ -314,7 +320,6 @@ class TicketController extends Controller
             'parts' => $this->modules->enabled('inventory') && $user->can('parts.view') ? [
                 'items' => $ticketParts->handle($ticket->id),
                 'requests' => $user->customer_id === null ? $checkoutRequests->handle($ticket->id, $user) : [],
-                'requestUrl' => $canRequestParts ? route('asset.requests.create', ['ticket' => $ticket->id]) : null,
                 // Loans and spares may come back after the job is closed.
                 'canReturn' => TicketPartController::allows($user, $ticket),
             ] : null,

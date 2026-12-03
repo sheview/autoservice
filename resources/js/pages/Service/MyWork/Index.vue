@@ -46,6 +46,8 @@ interface WorkItem {
     href: string | null;
     // Tickets only: the one-page close, while the job can be closed there.
     close_href?: string | null;
+    // A ticket whose issue/loan requests are all done: only closing it is left.
+    ready?: boolean;
     // PM work orders: equipment recorded / on it.
     progress?: { done: number; total: number };
 }
@@ -345,7 +347,16 @@ const timeText = (item: WorkItem) =>
                                                 {{ t('my_work.progress', { done: item.progress.done, total: item.progress.total }) }}
                                             </span>
                                         </span>
-                                        <TicketStatusBadge v-if="item.kind === 'ticket' && item.status" class="shrink-0" :status="item.status" />
+                                        <span class="flex shrink-0 flex-col items-end gap-1">
+                                            <TicketStatusBadge v-if="item.kind === 'ticket' && item.status" :status="item.status" />
+                                            <span
+                                                v-if="item.ready"
+                                                class="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                                :title="t('tickets.ready_title')"
+                                            >
+                                                {{ t('tickets.ready') }}
+                                            </span>
+                                        </span>
                                     </component>
                                     <Link
                                         v-if="item.close_href"

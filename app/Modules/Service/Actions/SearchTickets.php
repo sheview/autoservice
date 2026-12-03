@@ -2,6 +2,7 @@
 
 namespace App\Modules\Service\Actions;
 
+use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
@@ -44,6 +45,8 @@ class SearchTickets
             'assignee' => in_array($assignee, ['me', 'none'], true) || ctype_digit($assignee) ? $assignee : null,
             'customer_id' => $request->integer('customer_id') ?: null,
             'sla' => in_array($request->input('sla'), self::SLA_FILTERS, true) ? $request->input('sla') : null,
+            // Running tickets whose issue/loan requests are all done: only closing them is left.
+            'ready' => $request->boolean('ready') ?: null,
             'sort' => in_array($request->input('sort'), self::SORTABLE, true) ? $request->input('sort') : 'created_at',
             'direction' => $request->input('direction') === 'asc' ? 'asc' : 'desc',
         ];
@@ -76,6 +79,9 @@ class SearchTickets
             ->when($assignee === 'none', fn (Builder $q) => $q->whereNull('assignee_id'))
             ->when(ctype_digit($assignee), fn (Builder $q) => $q->where('assignee_id', (int) $assignee))
             ->when($filters['customer_id'] ?? null, fn (Builder $q, $id) => $q->where('customer_id', $id))
+            ->when($filters['ready'] ?? false, fn (Builder $q) => $q->whereIn('id', app(TicketCheckoutState::class)->ready(
+                (clone $q)->whereIn('status', QuickCloseTicket::CLOSABLE)->pluck('id')->map(fn ($id) => (int) $id)->all(),
+            )))
             ->when(($filters['sla'] ?? null) === 'breached', fn (Builder $q) => $running($q)->where(fn ($q) => $q
                 ->where(fn ($q) => $q->whereNull('responded_at')->where('response_due_at', '<', $now))
                 ->orWhere('resolve_due_at', '<', $now)))
