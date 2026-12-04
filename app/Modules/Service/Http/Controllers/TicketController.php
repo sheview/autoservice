@@ -163,6 +163,7 @@ class TicketController extends Controller
             'sites' => fn () => $customerId !== null && $this->modules->enabled('contract')
                 ? array_column($listSites->handle($customerId), 'name')
                 : [],
+            'outsideTypes' => Ticket::OUTSIDE_CONTRACT,
             'priorities' => Ticket::PRIORITIES,
             'sources' => Ticket::SOURCES,
         ]);
@@ -233,8 +234,10 @@ class TicketController extends Controller
                     'asset_expires_on' => $device['warranty_expires_at'] ?? null,
                 ],
                 'contract' => $contract ? [...$contract, 'can_view' => $user->can('contracts.view')] : null,
-                // A contract typed by hand when none in the system covered the job.
+                // A job outside any contract: why, and the reference typed with it (older tickets:
+                // a contract typed by hand, with no type).
                 'contract_ref' => $ticket->contract_ref,
+                'outside_contract' => $ticket->outside_contract,
                 'branch' => $ticket->branch?->name,
                 'assignee_id' => $ticket->assignee_id,
                 'assignee_role' => $ticket->assignee_role,

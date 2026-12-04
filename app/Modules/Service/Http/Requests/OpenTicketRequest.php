@@ -55,6 +55,17 @@ class OpenTicketRequest extends FormRequest
      * from the list, or (when the customer has none that covers the job) one typed by hand.
      * A customer account does not (OpenTicket picks the covering contract); nor without contracts.
      */
+    private function isStaff(): bool
+    {
+        return $this->user()->customer_id === null;
+    }
+
+    /** Staff said the job is outside any contract. */
+    private function outsideContract(): bool
+    {
+        return $this->mustGiveContract() && $this->filled('outside_contract');
+    }
+
     private function mustGiveContract(): bool
     {
         return $this->user()->customer_id === null && app(Modules::class)->enabled('contract');
@@ -74,15 +85,19 @@ class OpenTicketRequest extends FormRequest
         return [
             'customer_id' => [Rule::requiredIf($this->mustGiveContract()), 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'asset_id' => ['nullable', 'integer'],
-            // Required as a pair, in after(): the covering contract, or the one typed when there is none.
+            // Checked in after(): a covering contract, or why the job is outside any contract
+            // (with a reference: quotation, PO, paper contract — required for "other").
             'contract_id' => ['nullable', 'integer'],
-            'contract_ref' => ['nullable', 'string', 'max:255'],
+            'outside_contract' => ['nullable', Rule::in(Ticket::OUTSIDE_CONTRACT)],
+            'contract_ref' => [Rule::requiredIf($this->mustGiveContract() && $this->input('outside_contract') === 'other'), 'nullable', 'string', 'max:255'],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:10000'],
+            // Staff take the call: what is wrong, who reported it and how to reach them. A customer
+            // account is the one reporting (prepareForValidation).
+            'description' => [Rule::requiredIf($this->isStaff()), 'nullable', 'string', 'max:10000'],
             'priority' => ['required', Rule::in(Ticket::PRIORITIES)],
             'source' => ['required', Rule::in(Ticket::SOURCES)],
-            'contact_name' => ['nullable', 'string', 'max:255'],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'contact_name' => [Rule::requiredIf($this->isStaff()), 'nullable', 'string', 'max:255'],
+            'contact_phone' => [Rule::requiredIf($this->isStaff()), 'nullable', 'string', 'max:50'],
             // Staff who may assign must pick who takes the job — a person, or a role (everyone with it
             // sees the job): no ticket is left unassigned on opening.
             'assignee_id' => [Rule::requiredIf($this->mustAssign() && ! $this->filled('assignee_role')), 'nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')],
@@ -111,8 +126,12 @@ class OpenTicketRequest extends FormRequest
     public function ticketData(): array
     {
         $data = $this->safe()->except('attachments');
-        // A contract of the system, or one typed: never both; a customer account types none.
-        if (! empty($data['contract_id']) || ! $this->mustGiveContract()) {
+        // A contract of the system, or a job outside any (with its reference): never both; a customer
+        // account gives neither (OpenTicket takes the covering contract).
+        if ($this->outsideContract()) {
+            $data['contract_id'] = null;
+        } else {
+            $data['outside_contract'] = null;
             $data['contract_ref'] = null;
         }
         if (! $this->unregistered()) {
@@ -166,17 +185,17 @@ class OpenTicketRequest extends FormRequest
                 }
 
                 $covering = collect(app(CoveringContracts::class)->handle($customerId, $assetId))->pluck('id');
-                if ($this->filled('contract_id')) {
+                if ($this->filled('contract_id') && ! $this->outsideContract()) {
                     if (! $covering->contains($this->integer('contract_id'))) {
                         $validator->errors()->add('contract_id', __('service.tickets.contract_not_covering'));
                     }
-                } elseif ($this->mustGiveContract()) {
-                    // One from the list when there is one; typed by hand only when none covers the job.
-                    if ($covering->isNotEmpty()) {
-                        $validator->errors()->add('contract_id', __('service.tickets.contract_required'));
-                    } elseif (! $this->filled('contract_ref')) {
-                        $validator->errors()->add('contract_ref', __('service.tickets.contract_ref_required'));
-                    }
+                } elseif ($this->mustGiveContract() && ! $this->outsideContract()) {
+                    // A covering contract from the list, or why the job is outside one (also when the
+                    // customer has a contract that does not take in this job).
+                    $validator->errors()->add(
+                        $covering->isNotEmpty() ? 'contract_id' : 'outside_contract',
+                        __($covering->isNotEmpty() ? 'service.tickets.contract_required' : 'service.tickets.outside_contract_required'),
+                    );
                 }
             },
         ];

@@ -56,6 +56,8 @@ const props = defineProps<{
     contactPeople: ContactPerson[];
     // Names of the chosen customer's sites: offered as where a device not in the system is.
     sites: string[];
+    // Why a job is outside any contract (Ticket::OUTSIDE_CONTRACT).
+    outsideTypes: string[];
     priorities: string[];
     sources: string[];
 }>();
@@ -69,7 +71,8 @@ const form = useForm({
     customer_id: props.preset.customer_id,
     asset_id: props.preset.asset?.id ?? null,
     contract_id: props.contracts[0]?.id ?? null,
-    // Typed by hand only when no contract in the system covers the job.
+    // A job outside any contract: why, and a reference (quotation, PO, paper contract).
+    outside_contract: null as string | null,
     contract_ref: '',
     title: '',
     description: '',
@@ -177,15 +180,28 @@ const clearAsset = () => {
     reload(['contracts']);
 };
 
+// A covering contract from the list, or a job outside any: the only choice when none covers it.
+const outside = ref(props.contracts.length === 0);
+const contractChoice = computed({
+    get: () => (outside.value ? 'outside' : String(form.contract_id ?? '')),
+    set: (value: string) => {
+        outside.value = value === 'outside';
+        if (!outside.value) form.contract_id = Number(value);
+        form.clearErrors('contract_id', 'outside_contract', 'contract_ref');
+    },
+});
+
 // Keep the chosen contract valid when the list changes; the first covering one by default.
 watch(
     () => props.contracts,
-    (contracts) => {
+    (contracts, before) => {
         if (!contracts.some((c) => c.id === form.contract_id)) form.contract_id = contracts[0]?.id ?? null;
+        if (!contracts.length) outside.value = true;
+        else if (!before?.length) outside.value = false;
     },
 );
 
-const contract = computed(() => props.contracts.find((c) => c.id === form.contract_id) ?? null);
+const contract = computed(() => (outside.value ? null : (props.contracts.find((c) => c.id === form.contract_id) ?? null)));
 
 // One select for a person ("user:ID") or a role ("role:name").
 const assigneeChoice = computed({
@@ -207,7 +223,9 @@ const submit = () => {
         document.getElementById('asset_search')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
     }
-    form.post(route('service.tickets.store'), { preserveScroll: true });
+    form.transform((data) => (outside.value ? data : { ...data, outside_contract: null, contract_ref: '' })).post(route('service.tickets.store'), {
+        preserveScroll: true,
+    });
 };
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
@@ -336,19 +354,46 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </div>
 
                     <div v-if="!customerAccount" class="grid content-start gap-2 sm:col-span-2">
-                        <!-- Required: a covering contract of the customer; typed by hand only when there is none -->
-                        <Label :for="contracts.length ? 'contract_id' : 'contract_ref'" required>{{ t('tickets.contract') }}</Label>
-                        <select v-if="contracts.length" id="contract_id" v-model="form.contract_id" required :class="selectClass">
-                            <option v-for="c in contracts" :key="c.id" :value="c.id">
+                        <!-- Required: a covering contract of the customer, or why the job is outside any -->
+                        <Label :for="contracts.length ? 'contract_id' : 'outside_contract'" required>{{ t('tickets.contract') }}</Label>
+                        <select v-if="contracts.length" id="contract_id" v-model="contractChoice" required :class="selectClass">
+                            <option v-for="c in contracts" :key="c.id" :value="String(c.id)">
                                 {{ c.contract_no }} — {{ c.title }} ({{ c.service_window }})
                             </option>
+                            <option value="outside">{{ t('tickets.outside_option') }}</option>
                         </select>
-                        <template v-else-if="form.customer_id">
-                            <Input id="contract_ref" v-model="form.contract_ref" required :placeholder="t('tickets.contract_ref_placeholder')" />
-                            <p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{{ t('tickets.contract_ref_hint') }}</p>
-                        </template>
+                        <p v-else-if="form.customer_id" class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                            {{ t('tickets.outside_none_hint') }}
+                        </p>
                         <p v-else class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{{ t('tickets.contract_pick_customer') }}</p>
-                        <InputError :message="form.errors.contract_id || form.errors.contract_ref" />
+                        <InputError :message="form.errors.contract_id" />
+
+                        <div v-if="outside && form.customer_id" class="grid gap-4 sm:grid-cols-2">
+                            <div class="grid content-start gap-2">
+                                <Label for="outside_contract" required>{{ t('tickets.outside_contract') }}</Label>
+                                <select id="outside_contract" v-model="form.outside_contract" required :class="selectClass">
+                                    <option :value="null" disabled>{{ t('tickets.outside_choose') }}</option>
+                                    <option v-for="type in outsideTypes" :key="type" :value="type">{{ t(`tickets.outside_types.${type}`) }}</option>
+                                </select>
+                                <InputError :message="form.errors.outside_contract" />
+                            </div>
+                            <div class="grid content-start gap-2">
+                                <Label for="contract_ref" :required="form.outside_contract === 'other'">{{ t('tickets.outside_ref') }}</Label>
+                                <Input
+                                    id="contract_ref"
+                                    v-model="form.contract_ref"
+                                    :required="form.outside_contract === 'other'"
+                                    :placeholder="
+                                        t(
+                                            form.outside_contract === 'other'
+                                                ? 'tickets.outside_ref_other_placeholder'
+                                                : 'tickets.outside_ref_placeholder',
+                                        )
+                                    "
+                                />
+                                <InputError :message="form.errors.contract_ref" />
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -360,10 +405,11 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </div>
 
                     <div class="grid content-start gap-2 sm:col-span-2">
-                        <Label for="description">{{ t('tickets.description_field') }}</Label>
+                        <Label for="description" :required="!customerAccount">{{ t('tickets.description_field') }}</Label>
                         <textarea
                             id="description"
                             v-model="form.description"
+                            :required="!customerAccount"
                             rows="4"
                             class="shadow-xs w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
                         />
@@ -397,7 +443,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
                     <div class="grid content-start gap-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <Label for="contact_name">{{ t('tickets.contact_name') }}</Label>
+                            <Label for="contact_name" :required="!customerAccount">{{ t('tickets.contact_name') }}</Label>
                             <div v-if="contactPeople.length" class="flex gap-4 text-xs">
                                 <label v-for="mode in ['system', 'manual'] as const" :key="mode" class="flex items-center gap-1.5">
                                     <input v-model="contactMode" type="radio" :value="mode" class="size-3.5" @change="clearContact" />
@@ -405,19 +451,26 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                                 </label>
                             </div>
                         </div>
-                        <select v-if="contactMode === 'system'" id="contact_name" v-model="contactId" :class="selectClass" @change="pickContact">
-                            <option :value="null">{{ t('tickets.contact_pick') }}</option>
+                        <select
+                            v-if="contactMode === 'system'"
+                            id="contact_name"
+                            v-model="contactId"
+                            :required="!customerAccount"
+                            :class="selectClass"
+                            @change="pickContact"
+                        >
+                            <option :value="null" :disabled="!customerAccount">{{ t('tickets.contact_pick') }}</option>
                             <option v-for="person in contactPeople" :key="person.id" :value="person.id">
                                 {{ person.name }}{{ person.position ? ` (${person.position})` : '' }}
                             </option>
                         </select>
-                        <Input v-else id="contact_name" v-model="form.contact_name" />
+                        <Input v-else id="contact_name" v-model="form.contact_name" :required="!customerAccount" />
                         <InputError :message="form.errors.contact_name" />
                     </div>
 
                     <div class="grid content-start gap-2">
-                        <Label for="contact_phone">{{ t('tickets.contact_phone') }}</Label>
-                        <Input id="contact_phone" v-model="form.contact_phone" type="tel" />
+                        <Label for="contact_phone" :required="!customerAccount">{{ t('tickets.contact_phone') }}</Label>
+                        <Input id="contact_phone" v-model="form.contact_phone" type="tel" :required="!customerAccount" />
                         <InputError :message="form.errors.contact_phone" />
                     </div>
 

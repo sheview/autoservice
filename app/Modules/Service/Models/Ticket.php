@@ -59,6 +59,12 @@ class Ticket extends Model implements HasMedia
     /** pm = found during a PM round (Maintenance module). */
     public const SOURCES = ['phone', 'email', 'walk_in', 'portal', 'pm'];
 
+    /**
+     * Why a job staff open is done without an MA contract: charged per job, the maker's warranty,
+     * free of charge, or something else (then contract_ref says what).
+     */
+    public const OUTSIDE_CONTRACT = ['chargeable', 'warranty', 'free', 'other'];
+
     /** Sent on by another company through a share (OpenForwardedTicket); never picked on a form. */
     public const SOURCE_PARTNER = 'partner';
 
@@ -66,7 +72,7 @@ class Ticket extends Model implements HasMedia
     public const SOURCE_QR = 'qr';
 
     protected $fillable = [
-        'ticket_no', 'customer_id', 'asset_id', 'ip_address_id', 'contract_id', 'contract_ref', 'branch_id', 'title', 'description',
+        'ticket_no', 'customer_id', 'asset_id', 'ip_address_id', 'contract_id', 'contract_ref', 'outside_contract', 'branch_id', 'title', 'description',
         'priority', 'status', 'source', 'contact_name', 'contact_phone', 'contact_email', 'customer_message', 'closed_lat', 'closed_lng', 'reported_by', 'assignee_id', 'assignee_role', 'appointment_at',
         'service_window', 'response_minutes', 'resolve_minutes', 'response_due_at', 'resolve_due_at',
         'responded_at', 'response_breach_notified_at', 'resolve_breach_notified_at', 'on_hold_since', 'hold_minutes', 'resolved_at', 'closed_at', 'cancelled_at',

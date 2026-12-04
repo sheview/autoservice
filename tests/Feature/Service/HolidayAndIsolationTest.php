@@ -72,6 +72,7 @@ it('keeps tickets, holidays and their numbers per tenant', function () {
     ])->assertSessionHasErrors('customer_id');
     $this->actingAs($this->admin)->post('/tickets', [
         'customer_id' => createCustomer()->id, 'asset_id' => $theirAsset->id, 'title' => 'x', 'priority' => 'low', 'source' => 'phone', 'assignee_id' => $this->admin->id,
+        'description' => 'x', 'contact_name' => 'x', 'contact_phone' => '0',
     ])->assertSessionHasErrors('asset_id');
     $this->actingAs($this->admin)->post("/tickets/{$mine->ulid}/assign", ['assignee_id' => $theirUser->id])
         ->assertSessionHasErrors('assignee_id');

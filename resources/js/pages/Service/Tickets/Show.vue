@@ -69,6 +69,7 @@ interface TicketDetail {
     contract: { id: number; contract_no: string; title: string; can_view: boolean } | null;
     // A contract typed by hand (none in the system covered the job): no SLA.
     contract_ref: string | null;
+    outside_contract: string | null;
     branch: string | null;
     assignee_id: number | null;
     assignee_role: string | null;
@@ -946,6 +947,10 @@ const stepBar = computed(() => {
                                         {{ ticket.contract.contract_no }}
                                     </Link>
                                     <span v-else>{{ ticket.contract.contract_no }}</span>
+                                </template>
+                                <template v-else-if="ticket.outside_contract">
+                                    {{ t(`tickets.outside_types.${ticket.outside_contract}`) }}
+                                    <span v-if="ticket.contract_ref" class="text-muted-foreground"> · {{ ticket.contract_ref }}</span>
                                 </template>
                                 <template v-else-if="ticket.contract_ref">
                                     {{ ticket.contract_ref }}
