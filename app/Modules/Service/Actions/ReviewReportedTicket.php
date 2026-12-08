@@ -51,10 +51,7 @@ class ReviewReportedTicket
             if ($decision === 'accept') {
                 $contract = collect($this->coveringContracts->handle($ticket->customer_id, $ticket->asset_id))->first();
                 $ticket->contract_id = $contract['id'] ?? null;
-                $ticket->service_window = $contract['service_window'] ?? null;
-                $ticket->response_minutes = $contract['slas'][$ticket->priority]['response_minutes'] ?? null;
-                $ticket->resolve_minutes = $contract['slas'][$ticket->priority]['resolve_minutes'] ?? null;
-                $this->sla->refreshDueDates($ticket);
+                $this->sla->applyTerms($ticket, $contract);
             } else {
                 $ticket->cancelled_at = now();
             }

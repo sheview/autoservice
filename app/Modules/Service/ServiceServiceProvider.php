@@ -3,8 +3,10 @@
 namespace App\Modules\Service;
 
 use App\Modules\Asset\Events\CheckoutRequestClosed;
+use App\Modules\Contract\Events\ContractTermsChanged;
 use App\Modules\Service\Console\AnonymizeReportersCommand;
 use App\Modules\Service\Console\NotifySlaBreachesCommand;
+use App\Modules\Service\Listeners\RefreshContractTicketSla;
 use App\Modules\Service\Listeners\ResolveDeliveredTickets;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TrackingToken;
@@ -24,6 +26,8 @@ class ServiceServiceProvider extends ServiceProvider
 
         // A ticket only for deliveries is done once its issue/loan requests are.
         Event::listen(CheckoutRequestClosed::class, ResolveDeliveredTickets::class);
+        // Open tickets follow their contract's SLA when it is changed.
+        Event::listen(ContractTermsChanged::class, RefreshContractTicketSla::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([NotifySlaBreachesCommand::class, AnonymizeReportersCommand::class]);

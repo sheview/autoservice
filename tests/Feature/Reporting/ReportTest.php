@@ -70,8 +70,9 @@ it('sums up tickets, customers, technicians, parts and surveys of the period', f
             ->where('report.tickets.by_status.new', 0)
             ->where('report.tickets.by_priority.high', 1)
             ->where('report.tickets.by_priority.medium', 2)
-            // out of contract: no SLA clock runs
-            ->where('report.tickets.sla.resolve', ['met' => 0, 'breached' => 0, 'pending' => 0, 'rate' => null])
+            // out of contract: the default SLA (8x5): the high one fixed in 3 hours met its 8, the
+            // medium one still open after 24 business hours missed it
+            ->where('report.tickets.sla.resolve', ['met' => 1, 'breached' => 1, 'pending' => 0, 'rate' => 50])
             ->where('report.tickets.trend_unit', 'day')
             ->has('report.tickets.trend', 30)
             ->where('report.tickets.trend.1', ['label' => '2026-06-02', 'count' => 2])
@@ -79,7 +80,7 @@ it('sums up tickets, customers, technicians, parts and surveys of the period', f
             ->missing('report.tickets.by_customer')
             ->where('report.customers', [['name' => 'Acme', 'tickets' => 2], ['name' => 'Beta', 'tickets' => 1]])
             ->where('report.technicians', [[
-                'name' => 'Tech One', 'tickets' => 2, 'closed' => 1, 'resolve_breached' => 0, 'answers' => 1, 'average' => 4,
+                'name' => 'Tech One', 'tickets' => 2, 'closed' => 1, 'resolve_breached' => 1, 'answers' => 1, 'average' => 4,
             ]])
             ->where('report.parts.received', 10)
             ->where('report.parts.used', 2)

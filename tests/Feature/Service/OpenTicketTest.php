@@ -88,16 +88,20 @@ it('makes staff give the customer and the contract: from the list, or why the jo
         ->assertSessionHasNoErrors();
 
     $ticket = Ticket::first();
-    expect($ticket->only(['contract_id', 'outside_contract', 'contract_ref', 'response_due_at', 'resolve_due_at']))
-        ->toBe(['contract_id' => null, 'outside_contract' => 'chargeable', 'contract_ref' => 'QT-2569/12', 'response_due_at' => null, 'resolve_due_at' => null]);
+    // out of contract: the default SLA of its priority, in business hours
+    expect($ticket->only(['contract_id', 'outside_contract', 'contract_ref', 'service_window', 'response_minutes', 'resolve_minutes']))
+        ->toBe(['contract_id' => null, 'outside_contract' => 'chargeable', 'contract_ref' => 'QT-2569/12', 'service_window' => '8x5']
+            + config("sla.defaults.{$ticket->priority}"))
+        ->and($ticket->resolve_due_at)->not->toBeNull();
     $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ulid}")
         ->assertInertia(fn (Assert $page) => $page->where('ticket.contract', null)
             ->where('ticket.outside_contract', 'chargeable')->where('ticket.contract_ref', 'QT-2569/12'));
 
-    // a job the covering contract does not take in: outside, no SLA, the contract is dropped
+    // a job the covering contract does not take in: outside, the default SLA, the contract is dropped
     $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['outside_contract' => 'free']))->assertSessionHasNoErrors();
-    expect(Ticket::latest('id')->first()->only(['contract_id', 'outside_contract', 'resolve_due_at']))
-        ->toBe(['contract_id' => null, 'outside_contract' => 'free', 'resolve_due_at' => null]);
+    $free = Ticket::latest('id')->first();
+    expect($free->only(['contract_id', 'outside_contract', 'resolve_minutes']))
+        ->toBe(['contract_id' => null, 'outside_contract' => 'free', 'resolve_minutes' => config("sla.defaults.{$free->priority}.resolve_minutes")]);
     Ticket::query()->update(['status' => Ticket::STATUS_CLOSED]);
 
     // a reference with a contract of the system is dropped
@@ -105,11 +109,13 @@ it('makes staff give the customer and the contract: from the list, or why the jo
     expect(Ticket::latest('id')->first()->only(['contract_ref', 'outside_contract']))->toBe(['contract_ref' => null, 'outside_contract' => null]);
     Ticket::query()->update(['status' => Ticket::STATUS_CLOSED]);
 
-    // no SLA for the chosen priority either
+    // no SLA for the chosen priority on the contract: the default, in the contract's window
     $ticket->update(['status' => Ticket::STATUS_CLOSED]); // a device has one ticket at a time
     $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['priority' => 'low']));
-    expect(Ticket::latest('id')->first()->only(['contract_id', 'resolve_due_at']))
-        ->toBe(['contract_id' => $this->contract->id, 'resolve_due_at' => null]);
+    $low = Ticket::latest('id')->first();
+    expect($low->only(['contract_id', 'service_window', 'response_minutes', 'resolve_minutes']))
+        ->toBe(['contract_id' => $this->contract->id, 'service_window' => $this->contract->service_window, 'response_minutes' => 480, 'resolve_minutes' => 4320])
+        ->and($low->resolve_due_at)->not->toBeNull();
 });
 
 it('makes staff give what is wrong, who reported it and how to reach them', function () {

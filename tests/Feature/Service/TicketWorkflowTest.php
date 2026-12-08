@@ -134,8 +134,9 @@ it('moves the due times when the priority changes', function () {
     ])->assertSessionHasNoErrors();
 
     $ticket = $this->ticket->fresh();
-    expect($ticket->resolve_minutes)->toBeNull()
-        ->and($ticket->resolve_due_at)->toBeNull()
+    // the contract has no SLA for "low": the default one
+    expect($ticket->resolve_minutes)->toBe(4320)
+        ->and($ticket->resolve_due_at)->not->toBeNull()
         ->and($ticket->events()->where('type', 'updated')->latest('id')->value('body'))->toBe('หัวข้อ, ความเร่งด่วน, ช่องทางแจ้ง');
 });
 

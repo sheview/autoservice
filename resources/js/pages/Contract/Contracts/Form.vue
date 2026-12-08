@@ -40,6 +40,8 @@ const props = defineProps<{
     serviceWindows: string[];
     pmIntervals: number[];
     priorities: string[];
+    // The SLA a priority left empty gets (hours), shown in its empty boxes.
+    defaultSlas: Record<string, { response_hours: number; resolve_hours: number }>;
     preselectedCustomerId?: number | null;
 }>();
 
@@ -212,6 +214,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                                             type="number"
                                             min="0.25"
                                             step="0.25"
+                                            :placeholder="String(defaultSlas[priority]?.response_hours ?? '')"
                                             :aria-label="`${t('contracts.response_hours')} ${t(`contracts.priorities.${priority}`)}`"
                                         />
                                         <InputError :message="error(`slas.${priority}.response_hours`)" />
@@ -222,6 +225,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                                             type="number"
                                             min="0.25"
                                             step="0.25"
+                                            :placeholder="String(defaultSlas[priority]?.resolve_hours ?? '')"
                                             :aria-label="`${t('contracts.resolve_hours')} ${t(`contracts.priorities.${priority}`)}`"
                                         />
                                         <InputError :message="error(`slas.${priority}.resolve_hours`)" />

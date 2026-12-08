@@ -221,6 +221,11 @@ class ContractController extends Controller
             'serviceWindows' => Contract::SERVICE_WINDOWS,
             'pmIntervals' => Contract::PM_INTERVALS,
             'priorities' => Contract::PRIORITIES,
+            // What a priority left empty gets, shown in its empty boxes.
+            'defaultSlas' => collect(config('sla.defaults'))->map(fn (array $sla) => [
+                'response_hours' => $sla['response_minutes'] / 60,
+                'resolve_hours' => $sla['resolve_minutes'] / 60,
+            ]),
         ];
     }
 }

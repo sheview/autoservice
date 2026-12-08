@@ -72,7 +72,6 @@ class OpenTicket
             $ticket->reported_by = $actor->id;
             $ticket->created_at = now();
             $this->copySla($ticket, $actor);
-            $this->sla->refreshDueDates($ticket);
             $ticket->save();
 
             $this->recordEvent->handle($ticket, TicketEvent::TYPE_CREATED, $actor, ['to_status' => Ticket::STATUS_NEW]);
@@ -123,8 +122,8 @@ class OpenTicket
     }
 
     /**
-     * Copy the service window and the SLA of the ticket's priority from its contract.
-     * A customer account does not choose the contract: the first covering one is used.
+     * Copy the service window and the SLA of the ticket's priority from its contract (the default
+     * SLA out of contract). A customer account does not choose the contract: the first covering one is used.
      */
     private function copySla(Ticket $ticket, User $actor): void
     {
@@ -134,12 +133,6 @@ class OpenTicket
             : $covering->firstWhere('id', $ticket->contract_id);
 
         $ticket->contract_id = $contract['id'] ?? null;
-        if ($contract === null) {
-            return;
-        }
-
-        $ticket->service_window = $contract['service_window'];
-        $ticket->response_minutes = $contract['slas'][$ticket->priority]['response_minutes'] ?? null;
-        $ticket->resolve_minutes = $contract['slas'][$ticket->priority]['resolve_minutes'] ?? null;
+        $this->sla->applyTerms($ticket, $contract);
     }
 }

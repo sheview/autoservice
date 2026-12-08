@@ -2,7 +2,7 @@
 
 namespace App\Modules\Service\Actions;
 
-use App\Modules\Contract\Actions\CoveringContracts;
+use App\Modules\Contract\Actions\ContractTerms;
 use App\Modules\Identity\Models\User;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Edits the details of an open ticket, and its device when that is not in the system (described
  * by hand when the ticket was opened). A new priority takes that priority's SLA from the
- * ticket's contract (as it covered the ticket when opened) and moves the due times.
+ * ticket's contract (the default SLA out of contract) and moves the due times.
  */
 class UpdateTicket
 {
@@ -21,7 +21,7 @@ class UpdateTicket
     public const FIELDS = ['title', 'description', 'priority', 'source', 'contact_name', 'contact_phone', ...self::DEVICE_FIELDS];
 
     public function __construct(
-        private CoveringContracts $coveringContracts,
+        private ContractTerms $contractTerms,
         private TicketSla $sla,
         private RecordTicketEvent $recordEvent,
     ) {}
@@ -37,12 +37,10 @@ class UpdateTicket
             $ticket->fill(collect($data)->only($fields)->all());
             $changed = array_keys($ticket->getDirty());
 
-            if ($ticket->isDirty('priority') && $ticket->contract_id !== null) {
-                $contract = collect($this->coveringContracts->handle($ticket->customer_id, $ticket->asset_id, $ticket->created_at))
-                    ->firstWhere('id', $ticket->contract_id);
-                $ticket->response_minutes = $contract['slas'][$ticket->priority]['response_minutes'] ?? null;
-                $ticket->resolve_minutes = $contract['slas'][$ticket->priority]['resolve_minutes'] ?? null;
-                $this->sla->refreshDueDates($ticket);
+            if ($ticket->isDirty('priority')) {
+                $contract = $ticket->contract_id === null ? null
+                    : ($this->contractTerms->handle([(int) $ticket->contract_id])[$ticket->contract_id] ?? null);
+                $this->sla->applyTerms($ticket, $contract);
             }
 
             $ticket->save();
