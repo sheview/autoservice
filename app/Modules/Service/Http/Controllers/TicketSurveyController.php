@@ -5,6 +5,7 @@ namespace App\Modules\Service\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Survey\Actions\AnswerSurveyOfTicket;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +26,30 @@ class TicketSurveyController extends Controller
     public static function allows(User $user, Ticket $ticket): bool
     {
         return $user->can('view', $ticket) && self::reaches($user, $ticket, self::PERMISSION);
+    }
+
+    /**
+     * A customer account closing the job ("approve") scores it in the same step: they are the one
+     * who would answer the survey anyway. Staff closing it for the customer do not (they would be
+     * scoring themselves); the survey then waits for the customer as before.
+     */
+    public static function ratesOnClose(User $user, Ticket $ticket): bool
+    {
+        return $user->customer_id !== null && app(Modules::class)->enabled('survey') && self::allows($user, $ticket);
+    }
+
+    /**
+     * The validation rules of a score given with a move: 1-5 stars, and what was wrong when it is
+     * 1 or 2 (someone has to call the customer back).
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function ratingRules(bool $required): array
+    {
+        return [
+            'score' => [$required ? 'required' : 'nullable', 'integer', 'between:1,5'],
+            'rating_comment' => ['nullable', 'required_if:score,1,2', 'string', 'max:2000'],
+        ];
     }
 
     /** Whoever sees surveys (surveys.view) of this ticket's survey, within their scope. */

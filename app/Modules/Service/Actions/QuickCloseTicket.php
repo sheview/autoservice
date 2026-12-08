@@ -5,6 +5,7 @@ namespace App\Modules\Service\Actions;
 use App\Modules\Asset\Actions\RequestPartsForTicket;
 use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Identity\Models\User;
+use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketRemovedPart;
 use Illuminate\Http\UploadedFile;
@@ -20,6 +21,7 @@ use Illuminate\Validation\ValidationException;
  *   - on the screen: a solution at least, the technician's signature, then the customer's;
  *   - without the customer (gone, refused): a solution at least and the technician's signature; the customer's
  *     name if known, else "not signed by the customer" as who approved it, and the reason in the report.
+ * The customer scores the job as they sign it off (on the screen; on paper if they ticked the sheet).
  * Then the job is done (resolved), which tells whoever confirms it (and the company's alert
  * channels) as usual. All or nothing.
  */
@@ -39,7 +41,7 @@ class QuickCloseTicket
     /**
      * @param  array{symptoms: list<string>, solutions: list<string>, note?: string|null, warranty_status?: string|null,
      *     parts?: list<array{part_id: int, qty: int}>, signer_name?: string|null, signature?: string|null,
-     *     tech_signature?: string|null, lat?: float|null, lng?: float|null,
+     *     tech_signature?: string|null, lat?: float|null, lng?: float|null, score?: int|null, rating_comment?: string|null,
      *     removed?: list<array{item_name: string, serial_number?: string|null, problem?: string|null, disposition: string}>}  $data  validated
      * @param  array{before?: list<UploadedFile>, after?: list<UploadedFile>, signed_sheet?: UploadedFile|null}  $photos
      */
@@ -59,6 +61,9 @@ class QuickCloseTicket
                 'solutions' => ($data['solutions'] ?? []) === [] ? __('service.field_links.solution_required') : null,
                 'tech_signature' => blank($data['tech_signature'] ?? null) ? __('service.field_links.tech_signature_required') : null,
                 'signature' => ! $unsigned && blank($data['signature'] ?? null) ? __('service.field_links.customer_signature_required') : null,
+                // Signing on the screen, the customer scores the job too (Survey module).
+                'score' => ! $unsigned && blank($data['score'] ?? null) && app(Modules::class)->enabled('survey')
+                    ? __('validation.required', ['attribute' => __('survey.fields.score')]) : null,
             ]),
         ]);
         if ($missing !== []) {
@@ -148,7 +153,15 @@ class QuickCloseTicket
                 $ticket = $this->moveTicket->handle($ticket, 'start', $actor);
             }
 
-            return $this->moveTicket->handle($ticket, 'resolve', $actor);
+            // The customer's score with the sign-off (unsigned: there is no one to ask; the survey waits).
+            $rating = ! $unsigned && filled($data['score'] ?? null) ? [
+                'score' => (int) $data['score'],
+                'comment' => $data['rating_comment'] ?? null,
+                'name' => $approver,
+                ...($sheet !== null ? ['on_paper' => true] : ['on_site' => true]),
+            ] : null;
+
+            return $this->moveTicket->handle($ticket, 'resolve', $actor, rating: $rating);
         });
     }
 }

@@ -353,6 +353,8 @@ class TicketController extends Controller
                 'report' => TicketActionController::canReport($user, $ticket),
                 // The one-page close (warranty, report, parts, photos, signature, resolve at once).
                 'quickClose' => $user->can('resolve', $ticket) && in_array($ticket->status, QuickCloseTicket::CLOSABLE, true),
+                // Closing the job asks this customer for a score first.
+                'rateOnClose' => TicketSurveyController::ratesOnClose($user, $ticket),
             ],
         ]);
     }

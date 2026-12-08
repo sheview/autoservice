@@ -32,7 +32,9 @@ class CreateTicketSurvey
             'token' => Str::random(40),
         ]);
 
-        if ($survey->wasRecentlyCreated && $ticket['reported_by'] !== null && $ticket['reported_by'] !== $actor?->id) {
+        // Made already when the job was signed off with a score (or cleared when it was rejected):
+        // invited only while unanswered. A ticket is closed once, so this is the only invitation.
+        if (! $survey->isAnswered() && $ticket['reported_by'] !== null && $ticket['reported_by'] !== $actor?->id) {
             $reporter = $this->findUsers->handle([$ticket['reported_by']])->first();
 
             if ($reporter?->customer_id !== null && $reporter->is_active) {

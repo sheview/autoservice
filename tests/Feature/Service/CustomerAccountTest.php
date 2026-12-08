@@ -120,7 +120,7 @@ it('lets the customer confirm or reject the fix of its own ticket only', functio
 
     $this->actingAs($this->client)->get("/tickets/{$ticket->ulid}")
         ->assertInertia(fn (Assert $page) => $page->where('actions', ['approve', 'reject']));
-    $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
+    $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'approve', 'score' => 5])->assertSessionHasNoErrors();
     expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
 
     // another customer's account cannot touch it

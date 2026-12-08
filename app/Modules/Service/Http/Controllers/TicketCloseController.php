@@ -53,6 +53,8 @@ class TicketCloseController extends Controller
             'warrantyStatuses' => Ticket::WARRANTY_STATUSES,
             'dispositions' => TicketRemovedPart::DISPOSITIONS,
             'limits' => ['photos' => self::MAX_PHOTOS, 'photo_kb' => self::PHOTO_KB],
+            // The customer scores the job as they sign it off (Survey module).
+            'asksRating' => $this->modules->enabled('survey'),
         ]);
     }
 
@@ -92,7 +94,11 @@ class TicketCloseController extends Controller
             'before.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::PHOTO_KB],
             'after' => ['array', 'max:'.self::MAX_PHOTOS],
             'after.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::PHOTO_KB],
-        ], attributes: __('service.quick_close.fields'));
+            // The customer's score: tapped on this phone before signing it (required then), or
+            // ticked on the printed sheet that was photographed (keyed in if they did).
+            ...TicketSurveyController::ratingRules(false),
+        ], attributes: [...__('service.quick_close.fields'), ...__('survey.fields'), 'rating_comment' => __('survey.fields.comment')],
+            messages: ['rating_comment.required_if' => __('survey.low_score_comment')]);
 
         if (! empty($data['parts']) && ! $this->canRequestParts($user)) {
             abort(403);

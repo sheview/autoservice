@@ -30,7 +30,7 @@ beforeEach(function () {
         ->post("/tickets/{$this->ticket->ulid}/close", $data + [
             'symptoms' => ['ดิสก์เสีย'], 'solutions' => ['เปลี่ยนอะไหล่'], 'signer_name' => 'Khun A',
             // signed off on the screen: the technician, then the customer
-            'tech_signature' => $this->signature, 'signature' => $this->signature,
+            'tech_signature' => $this->signature, 'signature' => $this->signature, 'score' => 5,
         ]);
     // The request the close sent: approved, then each line handed out (pieces chosen for a tracked part).
     $this->handOut = function (array $pieces = []): void {

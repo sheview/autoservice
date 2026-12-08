@@ -177,6 +177,7 @@ const props = defineProps<{
         checkWarranty: boolean;
         report: boolean;
         quickClose: boolean;
+        rateOnClose: boolean;
     };
 }>();
 
@@ -187,11 +188,26 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 // --- workflow ------------------------------------------------------------------
-const move = useForm({ action: '', comment: '' });
+const move = useForm<{ action: string; comment: string; score: number | null; rating_comment: string }>({
+    action: '',
+    comment: '',
+    score: null,
+    rating_comment: '',
+});
 const pending = ref<string | null>(null);
+// A customer closing the job scores it first (Survey module).
+const closing = ref(false);
 
 const press = (action: string) => {
+    if (action === 'approve' && props.can.rateOnClose) {
+        pending.value = null;
+        closing.value = true;
+        move.score = null;
+        move.rating_comment = '';
+        return;
+    }
     if (props.needsComment.includes(action)) {
+        closing.value = false;
         pending.value = action;
         move.comment = '';
         return;
@@ -199,6 +215,17 @@ const press = (action: string) => {
     move.action = action;
     move.comment = '';
     move.post(route('service.tickets.move', props.ticket.ulid), { preserveScroll: true });
+};
+
+const lowScore = computed(() => move.score !== null && move.score <= 2);
+
+const confirmRating = () => {
+    move.action = 'approve';
+    move.comment = '';
+    move.post(route('service.tickets.move', props.ticket.ulid), {
+        preserveScroll: true,
+        onSuccess: () => (closing.value = false),
+    });
 };
 
 const confirmPending = () => {
@@ -471,6 +498,31 @@ const stepBar = computed(() => {
                 >
                     {{ t('tickets.warranty_required') }}
                 </p>
+
+                <!-- Closing: the customer scores the job first. -->
+                <form v-if="closing" class="space-y-3 rounded-md bg-muted/40 p-3" @submit.prevent="confirmRating">
+                    <p class="text-sm font-medium">{{ t('ticket_survey.close_title', { no: ticket.ticket_no }) }}</p>
+                    <p class="text-sm">{{ t('ticket_survey.ask') }}</p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <StarRating v-model="move.score" size="lg" editable />
+                        <span v-if="move.score" class="text-sm font-medium">{{ t(`ticket_survey.levels.${move.score}.label`) }}</span>
+                    </div>
+                    <InputError :message="move.errors.score" />
+                    <textarea
+                        v-model="move.rating_comment"
+                        rows="2"
+                        :required="lowScore"
+                        :aria-label="t('surveys.comment')"
+                        :placeholder="lowScore ? t('ticket_survey.low_score_placeholder') : t('ticket_survey.comment_placeholder')"
+                        class="shadow-xs w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                    />
+                    <InputError :message="move.errors.rating_comment" />
+                    <p class="text-xs text-muted-foreground">{{ t('ticket_survey.not_done_hint') }}</p>
+                    <div class="flex gap-2">
+                        <Button size="sm" :disabled="move.processing || move.score === null">{{ t('ticket_survey.close_submit') }}</Button>
+                        <Button size="sm" type="button" variant="ghost" @click="closing = false">{{ t('common.cancel') }}</Button>
+                    </div>
+                </form>
 
                 <form v-if="pending" class="space-y-2" @submit.prevent="confirmPending">
                     <label for="reason" class="text-sm font-medium">{{ t('tickets.actions.' + pending) }} — {{ t('tickets.reason') }}</label>

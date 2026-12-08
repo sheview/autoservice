@@ -60,7 +60,16 @@ class TicketActionController extends Controller
 
         Gate::authorize(TicketWorkflow::ACTIONS[$validated['action']]['ability'], $ticket);
 
-        $moveTicket->handle($ticket, $validated['action'], $request->user(), $validated['comment'] ?? null);
+        // A customer closing the job scores it in the same step (Survey module).
+        $rating = null;
+        if ($validated['action'] === 'approve' && TicketSurveyController::ratesOnClose($request->user(), $ticket)) {
+            $given = $request->validate(TicketSurveyController::ratingRules(true), attributes: [
+                ...__('survey.fields'), 'rating_comment' => __('survey.fields.comment'),
+            ], messages: ['rating_comment.required_if' => __('survey.low_score_comment')]);
+            $rating = ['score' => (int) $given['score'], 'comment' => $given['rating_comment'] ?? null];
+        }
+
+        $moveTicket->handle($ticket, $validated['action'], $request->user(), $validated['comment'] ?? null, rating: $rating);
 
         return back()->with('success', __("service.tickets.moved.{$validated['action']}"));
     }

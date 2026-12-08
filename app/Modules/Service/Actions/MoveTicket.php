@@ -11,7 +11,9 @@ use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
 use App\Modules\Service\Support\TicketWorkflow;
+use App\Modules\Survey\Actions\AnswerTicketSurvey;
 use App\Modules\Survey\Actions\CreateTicketSurvey;
+use App\Modules\Survey\Actions\ResetTicketSurvey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +27,9 @@ use Illuminate\Validation\ValidationException;
  *     hold_minutes and moves resolve_due_at
  *   - "reject" (the fix was not good enough) clears resolved_at; the resolve clock kept running
  * $withoutWarranty: a job with no device to repair (a delivery, ResolveCheckedOutTicket) starts unchecked.
+ * $rating: the customer's score, given as they close the job ("approve"), or as they sign it off on
+ * the technician's phone ("resolve", QuickCloseTicket): saved with the move (Survey module). "reject"
+ * clears a score given at sign-off: it was of a job that was not done.
  */
 class MoveTicket
 {
@@ -36,7 +41,10 @@ class MoveTicket
         private CreateTicketSurvey $createSurvey,
     ) {}
 
-    public function handle(Ticket $ticket, string $action, User $actor, ?string $comment = null, bool $withoutWarranty = false): Ticket
+    /**
+     * @param  array{score: int, comment?: string|null, name?: string|null, on_site?: bool}|null  $rating
+     */
+    public function handle(Ticket $ticket, string $action, User $actor, ?string $comment = null, bool $withoutWarranty = false, ?array $rating = null): Ticket
     {
         if (! TicketWorkflow::allows($ticket, $action)) {
             throw ValidationException::withMessages(['action' => __('service.tickets.not_allowed')]);
@@ -58,7 +66,7 @@ class MoveTicket
             throw ValidationException::withMessages(['comment' => __('service.tickets.reason_required')]);
         }
 
-        return DB::transaction(function () use ($ticket, $action, $actor, $comment) {
+        return DB::transaction(function () use ($ticket, $action, $actor, $comment, $rating) {
             $now = now();
             $from = $ticket->status;
 
@@ -109,12 +117,21 @@ class MoveTicket
                 ], route('service.tickets.show', $ticket));
             }
 
-            // The job is closed: ask the customer how it went (Survey module).
-            if ($action === 'approve' && $this->modules->enabled('survey')) {
-                $this->createSurvey->handle(
-                    $ticket->only(['id', 'ulid', 'ticket_no', 'title', 'customer_id', 'assignee_id', 'reported_by']),
-                    $actor,
-                );
+            // The job is closed: ask the customer how it went (Survey module), or record what they
+            // said as they closed it or signed it off.
+            if ($this->modules->enabled('survey')) {
+                if ($action === 'approve' || ($action === 'resolve' && $rating !== null)) {
+                    $survey = $this->createSurvey->handle(
+                        $ticket->only(['id', 'ulid', 'ticket_no', 'title', 'customer_id', 'assignee_id', 'reported_by']),
+                        $actor,
+                    );
+                    if ($rating !== null && ! $survey->isAnswered()) {
+                        app(AnswerTicketSurvey::class)->handle($survey, $rating, $actor);
+                    }
+                }
+                if ($action === 'reject') {
+                    app(ResetTicketSurvey::class)->handle($ticket->id);
+                }
             }
 
             // E.g. the company that forwarded the job follows it.

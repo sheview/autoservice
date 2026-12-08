@@ -28,7 +28,7 @@ beforeEach(function () {
     $this->close = fn (array $data, $user = null) => $this->actingAs($user ?? $this->tech)
         ->post("/tickets/{$this->ticket->ulid}/close", $data + [
             'symptoms' => ['ร้อนผิดปกติ'], 'solutions' => ['เปลี่ยนอะไหล่'], 'warranty_status' => 'out_of_warranty',
-            'signer_name' => 'Khun A', 'tech_signature' => $this->signature, 'signature' => $this->signature,
+            'signer_name' => 'Khun A', 'tech_signature' => $this->signature, 'signature' => $this->signature, 'score' => 5,
         ]);
 });
 

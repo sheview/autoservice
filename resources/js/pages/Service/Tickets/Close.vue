@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import SignaturePad from '@/components/SignaturePad.vue';
+import StarRating from '@/components/StarRating.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { SharedData } from '@/types';
@@ -48,6 +49,8 @@ const props = defineProps<{
     warrantyStatuses: string[];
     dispositions: string[];
     limits: { photos: number; photo_kb: number };
+    // The customer scores the job as they sign it off (Survey module switched on).
+    asksRating: boolean;
 }>();
 
 const page = usePage<SharedData>();
@@ -65,6 +68,8 @@ const form = useForm({
     signature: null as string | null,
     signed_sheet: null as File | null,
     unsigned_reason: '',
+    score: null as number | null,
+    rating_comment: '',
     lat: null as number | null,
     lng: null as number | null,
     before: [] as File[],
@@ -156,6 +161,8 @@ const addSheet = async (event: Event) => {
     form.signed_sheet = await shrink(file, 2200);
     sheetPreview.value = URL.createObjectURL(form.signed_sheet);
 };
+// 1-2 stars: what was wrong, so someone can call the customer back.
+const lowScore = computed(() => form.score !== null && form.score <= 2);
 // What is still missing before the job can be closed (the server checks the same).
 const missing = computed(() => {
     const items: string[] = [];
@@ -167,6 +174,8 @@ const missing = computed(() => {
         if (how.value === 'screen' && !form.signature) items.push('signature');
     }
     if (how.value !== 'none' && !form.signer_name.trim()) items.push('signer');
+    if (props.asksRating && how.value === 'screen' && form.score === null) items.push('score');
+    if (how.value !== 'none' && lowScore.value && !form.rating_comment.trim()) items.push('rating_comment');
     return items;
 });
 const techName = computed(() => (page.props.auth.user as { name?: string } | null)?.name ?? '');
@@ -192,6 +201,8 @@ const submit = () =>
             signed_sheet: how.value === 'paper' ? data.signed_sheet : null,
             unsigned: how.value === 'none',
             unsigned_reason: how.value === 'none' ? data.unsigned_reason : null,
+            score: how.value !== 'none' && props.asksRating ? data.score : null,
+            rating_comment: how.value !== 'none' && props.asksRating ? data.rating_comment : null,
         }))
         .post(route('service.tickets.close.store', props.ticket.ulid), { forceFormData: true, preserveScroll: true });
 
@@ -452,6 +463,24 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                     <div class="space-y-1.5">
                         <p class="text-sm font-semibold">{{ t('field_link.customer_sign') }}</p>
                         <template v-if="form.tech_signature">
+                            <div v-if="asksRating" class="space-y-2 rounded-xl border p-3">
+                                <p class="text-sm font-semibold">{{ t('close.rating_title') }} <span class="text-red-600">*</span></p>
+                                <p class="text-xs text-muted-foreground">{{ t('close.rating_hint') }}</p>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <StarRating v-model="form.score" size="lg" editable />
+                                    <span v-if="form.score" class="text-sm font-medium">{{ t(`ticket_survey.levels.${form.score}.label`) }}</span>
+                                </div>
+                                <InputError :message="errors.score" />
+                                <textarea
+                                    v-model="form.rating_comment"
+                                    rows="2"
+                                    maxlength="2000"
+                                    :aria-label="t('surveys.comment')"
+                                    :placeholder="lowScore ? t('ticket_survey.low_score_placeholder') : t('ticket_survey.comment_placeholder')"
+                                    class="w-full rounded-xl border border-input bg-transparent px-3 py-2 text-base"
+                                />
+                                <InputError :message="errors.rating_comment" />
+                            </div>
                             <p class="text-xs text-muted-foreground">{{ t('field_link.sign_here') }}</p>
                             <SignaturePad v-model="form.signature" />
                         </template>
@@ -467,6 +496,24 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                     </label>
                     <img v-if="sheetPreview" :src="sheetPreview" class="max-h-64 rounded-lg border" alt="" />
                     <InputError :message="errors.signed_sheet" />
+                    <div v-if="asksRating" class="space-y-2 rounded-xl border p-3">
+                        <p class="text-sm font-semibold">{{ t('close.rating_title') }}</p>
+                        <p class="text-xs text-muted-foreground">{{ t('close.rating_paper_hint') }}</p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <StarRating v-model="form.score" size="lg" editable />
+                            <span v-if="form.score" class="text-sm font-medium">{{ t(`ticket_survey.levels.${form.score}.label`) }}</span>
+                        </div>
+                        <InputError :message="errors.score" />
+                        <textarea
+                            v-model="form.rating_comment"
+                            rows="2"
+                            maxlength="2000"
+                            :aria-label="t('surveys.comment')"
+                            :placeholder="lowScore ? t('ticket_survey.low_score_placeholder') : t('ticket_survey.comment_placeholder')"
+                            class="w-full rounded-xl border border-input bg-transparent px-3 py-2 text-base"
+                        />
+                        <InputError :message="errors.rating_comment" />
+                    </div>
                 </template>
                 <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <MapPin class="size-3.5" />{{ form.lat ? t('close.location') : t('close.location_hint') }}
