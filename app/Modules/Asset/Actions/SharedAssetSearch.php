@@ -3,6 +3,7 @@
 namespace App\Modules\Asset\Actions;
 
 use App\Modules\Asset\Models\Asset;
+use App\Modules\Document\Support\PhotoSlots;
 
 /**
  * Assets of the current company for people of another company (cross-company sharing): a few
@@ -15,18 +16,19 @@ class SharedAssetSearch
     public function __construct(private AssetHeldQuantities $held) {}
 
     /**
-     * @return list<array{id: int, available: int, asset_code: string, name: string, category: string|null, brand: string|null, model: string|null,
-     *     serial_number: string|null, status: string, location: string|null, quantity: int, unit: string|null}>
-     */
-    /**
      * @param  list<int>  $branchIds  only assets of these branches; empty = all
+     * @param  int|null  $categoryId  only this category
+     * @return list<array{id: int, available: int, asset_code: string, name: string, category: string|null, brand: string|null, model: string|null,
+     *     serial_number: string|null, status: string, location: string|null, quantity: int, unit: string|null, photo_id: int|null}>
+     *     photo_id: the media of the main photo, if any
      */
-    public function handle(string $search, array $branchIds = [], int $limit = 30): array
+    public function handle(string $search, array $branchIds = [], int $limit = 30, ?int $categoryId = null): array
     {
         $search = trim($search);
 
         $assets = Asset::query()
-            ->with('category:id,name')
+            ->with(['category:id,name', 'media'])
+            ->when($categoryId, fn ($q, $id) => $q->where('category_id', $id))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('asset_code', 'like', "%{$search}%")
                 ->orWhere('name', 'like', "%{$search}%")
@@ -47,6 +49,7 @@ class SharedAssetSearch
                 'available' => max(0, (int) $asset->quantity - ($held[$asset->id] ?? 0)),
                 ...$asset->only(['asset_code', 'name', 'brand', 'model', 'serial_number', 'status', 'location', 'quantity', 'unit']),
                 'category' => $asset->category?->name,
+                'photo_id' => PhotoSlots::find($asset, 0)?->id,
             ])
             ->all();
     }

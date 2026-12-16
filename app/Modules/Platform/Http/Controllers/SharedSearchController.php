@@ -3,9 +3,12 @@
 namespace App\Modules\Platform\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Asset\Actions\CategoryNames;
 use App\Modules\Asset\Actions\SharedAssetSearch;
 use App\Modules\Asset\Models\CheckoutItem;
+use App\Modules\Document\Http\Concerns\ServesPhotoSlots;
 use App\Modules\Inventory\Actions\SharedPartSearch;
+use App\Modules\Platform\Actions\SharedItemPhoto;
 use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\CrossTenant\ShareGateway;
 use App\Modules\Platform\Models\TenantShare;
@@ -16,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Issuing and lending between the companies of the checkout group (CheckoutGroup), from the
@@ -26,21 +30,24 @@ use Illuminate\Validation\ValidationException;
  */
 class SharedSearchController extends Controller
 {
-    /** Parts and assets of company `company` for the form's picker (?q=). */
-    public function items(Request $request, ShareGateway $gateway, SharedPartSearch $parts, SharedAssetSearch $assets): JsonResponse
+    use ServesPhotoSlots;
+
+    /** Parts and assets of company `company` for the form's picker (?q=, ?category=), with its categories. */
+    public function items(Request $request, ShareGateway $gateway, SharedPartSearch $parts, SharedAssetSearch $assets, CategoryNames $categoryNames): JsonResponse
     {
         abort_unless($this->mayAsk($request), 403);
-        $user = $request->user();
+        $target = $this->target($request);
         $search = $request->string('q')->trim()->value();
-        $target = Tenant::query()->where('is_platform', false)->find($request->integer('company'));
-        abort_if($target === null, 404);
-
-        $read = fn (string $ability, callable $rows) => $user->can(str_replace('.request', '.view', $ability)) && $gateway->targets($user, $ability)->contains('id', $target->id)
-            ? $gateway->run($user, $target, $ability, $rows)
-            : [];
+        $category = $request->integer('category') ?: null;
+        $photo = fn (string $type, int $id, ?int $media) => $media
+            ? route('platform.shared-search.photo', ['company' => $target->id, 'type' => $type, 'id' => $id]).'?thumb=1&v='.$media
+            : null;
+        // Asset categories are shared with parts: the company's names, for the parts too.
+        $names = $this->read($request, $gateway, $target, 'parts.request', fn () => $categoryNames->handle(true))
+            ?: $this->read($request, $gateway, $target, 'assets.request', fn () => $categoryNames->handle(true));
 
         return response()->json([
-            'assets' => collect($read('assets.request', fn (TenantShare $share) => $assets->handle($search, array_map('intval', $share->branch_ids))))
+            'assets' => collect($this->read($request, $gateway, $target, 'assets.request', fn (TenantShare $share) => $assets->handle($search, array_map('intval', $share->branch_ids), categoryId: $category)))
                 ->map(fn (array $asset) => [
                     'item_type' => CheckoutItem::TYPE_ASSET,
                     'asset_id' => $asset['id'],
@@ -52,10 +59,10 @@ class SharedSearchController extends Controller
                     'unit' => $asset['unit'],
                     'lot' => (int) $asset['quantity'] > 1,
                     'available' => $asset['available'],
-                    'photo' => null,
+                    'photo' => $photo(CheckoutItem::TYPE_ASSET, $asset['id'], $asset['photo_id']),
                     'category' => $asset['category'],
                 ])->values(),
-            'parts' => collect($read('parts.request', fn () => $parts->handle($search)))
+            'parts' => collect($this->read($request, $gateway, $target, 'parts.request', fn () => $parts->handle($search, categoryId: $category)))
                 ->map(fn (array $part) => [
                     'item_type' => CheckoutItem::TYPE_PART,
                     'asset_id' => null,
@@ -67,10 +74,34 @@ class SharedSearchController extends Controller
                     'unit' => $part['unit'],
                     'lot' => true,
                     'available' => $part['qty_on_hand'],
-                    'photo' => null,
-                    'category' => null,
+                    'photo' => $photo(CheckoutItem::TYPE_PART, $part['id'], $part['photo_id']),
+                    'category' => $names[$part['category_id'] ?? 0] ?? null,
                 ])->values(),
         ]);
+    }
+
+    /** The categories of company `company`, for the picker's category select. */
+    public function categories(Request $request, ShareGateway $gateway, CategoryNames $categoryNames): JsonResponse
+    {
+        abort_unless($this->mayAsk($request), 403);
+        $target = $this->target($request);
+        $names = $this->read($request, $gateway, $target, 'parts.request', fn () => $categoryNames->handle())
+            ?: $this->read($request, $gateway, $target, 'assets.request', fn () => $categoryNames->handle());
+
+        return response()->json(collect($names)->map(fn (string $name, int $id) => ['id' => $id, 'name' => $name])->values());
+    }
+
+    /** The main photo of an item of company `company` that the picker lists (?thumb=1 for the small copy). */
+    public function photo(Request $request, ShareGateway $gateway, SharedItemPhoto $photos, int $company, string $type, int $id): Response
+    {
+        abort_unless($this->mayAsk($request), 403);
+        $target = $this->target($request);
+        $ability = $type === CheckoutItem::TYPE_ASSET ? 'assets.request' : 'parts.request';
+        $model = $this->read($request, $gateway, $target, $ability, fn (TenantShare $share) => $photos->handle($type, $id, array_map('intval', $share->branch_ids)));
+        abort_if($model === null || $model === [], 404);
+
+        // The photo is read inside the owner company (its media rows are its own).
+        return $gateway->run($request->user(), $target, $ability, fn () => $this->showPhoto($model, 0));
     }
 
     /** Asks company `company` for the items, for one of our tickets. */
@@ -120,6 +151,28 @@ class SharedSearchController extends Controller
         ]);
 
         return to_route('asset.requests.index')->with('success', __('platform.shares.requested', ['no' => $link->target_label, 'company' => $target->name]));
+    }
+
+    /** The company of the group asked about (?company= or the route's {company}). */
+    private function target(Request $request): Tenant
+    {
+        $target = Tenant::query()->where('is_platform', false)->find($request->route('company') ?? $request->integer('company'));
+        abort_if($target === null, 404);
+
+        return $target;
+    }
+
+    /**
+     * Runs $rows inside $target when the user may reach it with $ability and has the matching
+     * view permission here; otherwise nothing.
+     */
+    private function read(Request $request, ShareGateway $gateway, Tenant $target, string $ability, callable $rows): mixed
+    {
+        $user = $request->user();
+
+        return $user->can(str_replace('.request', '.view', $ability)) && $gateway->targets($user, $ability)->contains('id', $target->id)
+            ? $gateway->run($user, $target, $ability, $rows)
+            : [];
     }
 
     /** Asking others for things takes the right to ask for them here. */

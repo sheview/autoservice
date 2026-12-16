@@ -12,6 +12,7 @@ use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Inventory\Actions\PurchasesToHandle;
 use App\Modules\Maintenance\Actions\MyPmWork;
+use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Models\PersonalEvent;
 use App\Modules\Service\Models\Ticket;
@@ -21,6 +22,7 @@ use Carbon\CarbonImmutable;
  * A person's "my work": the tickets they are assigned (on their appointment day, else when the
  * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back,
  * the issue/loan requests waiting for a decision (whoever may approve, e.g. purchasing) and, once approved, to hand out (the approver),
+ * what they asked of another company of the group (until received) and borrowed there (until given back),
  * the purchase requests waiting on them (to approve; to order, receive and register for purchasing), their own appointments, and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what
  * is still open (overdue / today / this week / later); plus the requests they decided on that are finished ("done").
  * Dates are days in the app's time zone (Y-m-d), so the page needs no time zone sums.
@@ -134,6 +136,39 @@ class MyWork
             ])
             : collect();
 
+        // What they asked of another company of the group: waiting for its decision, or approved and
+        // still to be received; and what they borrowed there and must give back.
+        $elsewhere = $this->modules->enabled('asset') ? app(SharedRequests::class)->waitingFor($user) : ['requests' => [], 'loans' => []];
+        $shared = collect($elsewhere['requests'])->map(fn (array $request) => [
+            'key' => "shared-{$request['id']}",
+            'kind' => 'shared',
+            'title' => trim("{$request['request_no']} ({$request['company']}) ".($request['ticket_no'] ?? '')),
+            'date' => $request['date'],
+            'time' => null,
+            'when' => "shared_{$request['step']}",
+            'status' => null,
+            'priority' => null,
+            'open' => true,
+            'overdue' => $request['needed'] && $request['date'] < $today->toDateString(),
+            'notes' => $request['items'],
+            'href' => route('asset.requests.index').'#shared-'.$request['id'],
+        ]);
+        $loans = $loans->concat(collect($elsewhere['loans'])
+            ->filter(fn (array $loan) => $loan['due'] <= $to->toDateString())
+            ->map(fn (array $loan) => [
+                'key' => "shared-loan-{$loan['key']}",
+                'kind' => 'loan',
+                'title' => "{$loan['item_name']} ({$loan['qty']} {$loan['unit']}) · {$loan['company']}",
+                'date' => $loan['due'],
+                'time' => null,
+                'when' => 'return',
+                'status' => null,
+                'priority' => null,
+                'open' => true,
+                'overdue' => $loan['due'] < $today->toDateString(),
+                'href' => route('asset.requests.index').'#shared-'.$loan['link_id'],
+            ]));
+
         // Purchase requests waiting on them: to decide on (approvers), to order / receive / register (purchasing).
         $purchases = $this->modules->enabled('inventory')
             ? collect(app(PurchasesToHandle::class)->handle($user))->map(fn (array $request) => [
@@ -214,7 +249,7 @@ class MyWork
             ])
             : collect();
 
-        $all = $tickets->concat($pm)->concat($toApprove)->concat($purchases)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
+        $all = $tickets->concat($pm)->concat($toApprove)->concat($shared)->concat($purchases)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
 
         // Finished requests they decided on: a list of their own, to look back on (not on the calendar).
         $done = $this->modules->enabled('asset')

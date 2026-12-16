@@ -31,6 +31,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/shares', [CompanyShareController::class, 'index'])->name('platform.company-shares.index');
     Route::post('settings/shares/{share}', [CompanyShareController::class, 'decide'])->whereNumber('share')->name('platform.company-shares.decide');
     Route::get('shared-search/items', [SharedSearchController::class, 'items'])->name('platform.shared-search.items');
+    Route::get('shared-search/categories', [SharedSearchController::class, 'categories'])->name('platform.shared-search.categories');
+    Route::get('shared-search/{company}/{type}/{id}/photo', [SharedSearchController::class, 'photo'])
+        ->whereNumber(['company', 'id'])->whereIn('type', ['asset', 'part'])->name('platform.shared-search.photo');
     Route::post('shared-search/requests', [SharedSearchController::class, 'store'])->name('platform.shared-search.request');
 
     // A person who also works in another company moves there (their own account of that company).

@@ -37,7 +37,7 @@ class MyOpenWorkCounts
         )['todo'])->reject(fn (array $item) => $item['kind'] === 'personal');
 
         $checkouts = $this->modules->enabled('asset')
-            ? $todo->whereIn('kind', ['approve', 'hand_out', 'loan'])->pluck('href')
+            ? $todo->whereIn('kind', ['approve', 'hand_out', 'loan', 'shared'])->pluck('href')
                 ->merge(app(OwnOpenCheckouts::class)->handle($user))
                 ->unique()
                 ->count()

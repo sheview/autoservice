@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Asset\Models\Asset;
 use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Identity\Support\PermissionCatalog;
@@ -10,6 +11,8 @@ use App\Modules\Platform\Models\CrossTenantLink;
 use App\Modules\Platform\Models\TenantShare;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Tenancy\Models\Branch;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -162,6 +165,51 @@ it('offers the other companies of the checkout group on the issue/loan form, wit
     $this->actingAs($client)->getJson("/shared-search/items?company={$this->b->id}&q=sfp")->assertForbidden();
 });
 
+it('shows the photos and categories of the other company of the group, and filters by its categories', function () {
+    Storage::fake('local');
+    ($this->group)([$this->a, $this->b]);
+    [$part, $switch, $network, $other] = asTenant($this->b, function () {
+        $network = createAssetCategory(['name' => 'Network B']);
+        $other = createAssetCategory(['name' => 'Other B']);
+        $part = Part::where('code', 'SFP-01')->sole();
+        $part->update(['asset_category_id' => $network->id]);
+        $part->addMedia(UploadedFile::fake()->image('sfp.jpg', 400, 300))->withCustomProperties(['slot' => 0])->toMediaCollection('photos');
+        $switch = Asset::where('name', 'Spare Switch')->sole();
+        $switch->update(['category_id' => $other->id]);
+        $switch->addMedia(UploadedFile::fake()->image('sw.jpg', 400, 300))->withCustomProperties(['slot' => 0])->toMediaCollection('photos');
+
+        return [$part, $switch, $network, $other];
+    });
+
+    // B's categories, not A's.
+    asTenant($this->a, fn () => createAssetCategory(['name' => 'Ours A']));
+    $names = collect($this->actingAs($this->tech)->getJson("/shared-search/categories?company={$this->b->id}")->assertOk()->json())->pluck('name');
+    expect($names)->toContain('Network B', 'Other B')->not->toContain('Ours A');
+
+    $items = $this->actingAs($this->tech)->getJson("/shared-search/items?company={$this->b->id}&q=sfp")->assertOk()
+        ->assertJsonPath('parts.0.category', 'Network B');
+    $photo = $items->json('parts.0.photo');
+    expect($photo)->toContain("/shared-search/{$this->b->id}/part/{$part->id}/photo");
+    $this->actingAs($this->tech)->get($photo)->assertOk();
+    $this->actingAs($this->tech)->get("/shared-search/{$this->b->id}/asset/{$switch->id}/photo")->assertOk();
+
+    // A category alone lists what is in it.
+    $this->actingAs($this->tech)->getJson("/shared-search/items?company={$this->b->id}&category={$other->id}")
+        ->assertJsonPath('parts', [])
+        ->assertJson(fn ($json) => $json->has('assets', 1)->where('assets.0.name', 'Spare Switch')->etc());
+    $this->actingAs($this->tech)->getJson("/shared-search/items?company={$this->b->id}&category={$network->id}")
+        ->assertJsonPath('assets', [])->assertJsonPath('parts.0.code', 'SFP-01');
+
+    // Outside the group: no photo, no categories.
+    ($this->group)([$this->a]);
+    $this->actingAs($this->tech)->get("/shared-search/{$this->b->id}/part/{$part->id}/photo")->assertNotFound();
+    $this->actingAs($this->tech)->getJson("/shared-search/categories?company={$this->b->id}")->assertExactJson([]);
+    // Customer accounts never.
+    ($this->group)([$this->a, $this->b]);
+    $client = userWithRole('customer_it', ['customer_id' => createCustomer()->id]);
+    $this->actingAs($client)->get("/shared-search/{$this->b->id}/part/{$part->id}/photo")->assertForbidden();
+});
+
 it('asks another company of the group for parts for a ticket, which that company approves and hands out from its own stock', function () {
     ($this->group)([$this->a, $this->b]);
     $partB = asTenant($this->b, fn () => Part::where('code', 'SFP-01')->first());
@@ -223,6 +271,75 @@ it('takes a lent asset back into the stock of the company that lent it', functio
             ->and($switch->fresh()->tenant_id)->toBe($this->b->id);
     });
     expect(asTenant($this->a, fn () => Asset::count()))->toBe(0);
+});
+
+it('reminds the one who asked another company of the group, in their my work, until it is received and given back', function () {
+    $this->travelTo('2026-10-01 10:00');
+    ($this->group)([$this->a, $this->b]);
+    [$partB, $switch] = asTenant($this->b, fn () => [Part::where('code', 'SFP-01')->first(), Asset::where('name', 'Spare Switch')->first()]);
+    $todo = fn ($user) => collect($this->actingAs($user)->get('/my-work?month=2026-10')->viewData('page')['props']['todo'])
+        ->filter(fn (array $item) => in_array($item['kind'], ['shared', 'loan'], true))
+        ->map(fn (array $item) => [$item['kind'], $item['when']])->values()->all();
+
+    $this->actingAs($this->tech)->post('/shared-search/requests', [
+        'company' => $this->b->id,
+        'ticket_id' => $this->ticket->id,
+        'needed_by' => '2026-10-03',
+        'items' => [
+            ['item_type' => 'part', 'id' => $partB->id, 'qty' => 1],
+            ['item_type' => 'asset', 'id' => $switch->id, 'qty' => 1, 'checkout_type' => 'loan', 'due_return_date' => '2026-10-10'],
+        ],
+    ])->assertSessionHasNoErrors();
+    $request = asTenant($this->b, fn () => CheckoutRequest::with('items')->first());
+
+    // Waiting for B's decision: on the asker's my work (B's approver has it on theirs, as always).
+    expect($todo($this->tech))->toBe([['shared', 'shared_pending']])
+        ->and($todo($this->helpdesk))->toBe([]);
+    $this->actingAs($this->tech)->get('/my-work?month=2026-10')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => collect($todo)->contains(fn ($item) => $item['kind'] === 'shared'
+            && str_contains($item['title'], $request->request_no) && str_contains($item['title'], 'Beta') && $item['date'] === '2026-10-03')));
+    expect(collect($this->actingAs($this->adminB)->get('/my-work?month=2026-10')->viewData('page')['props']['todo'])->pluck('kind')->all())->toContain('approve');
+
+    // Approved: to be received.
+    $this->actingAs($this->adminB)->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
+    expect($todo($this->tech))->toBe([['shared', 'shared_approved']]);
+
+    // Handed out: the borrowed switch is to go back to B by its day.
+    foreach ($request->items as $line) {
+        $this->actingAs($this->adminB)->post("/checkout-items/{$line->id}/fulfill", ['qty' => 1])->assertSessionHasNoErrors();
+    }
+    expect($todo($this->tech))->toBe([['loan', 'return']]);
+
+    $this->actingAs($this->adminB)->post('/checkout-items/'.$request->items->firstWhere('checkout_type', 'loan')->id.'/return', ['qty' => 1])->assertSessionHasNoErrors();
+    expect($todo($this->tech))->toBe([]);
+});
+
+it('does not take a ticket for ready to close while what it asked of another company is not finished there', function () {
+    ($this->group)([$this->a, $this->b]);
+    $partB = asTenant($this->b, fn () => Part::where('code', 'SFP-01')->first());
+    $this->actingAs($this->tech)->post('/shared-search/requests', [
+        'company' => $this->b->id, 'ticket_id' => $this->ticket->id, 'items' => [['item_type' => 'part', 'id' => $partB->id, 'qty' => 1]],
+    ])->assertSessionHasNoErrors();
+    $request = asTenant($this->b, fn () => CheckoutRequest::first());
+
+    // Its own request in A, done with.
+    $ram = createPart(['code' => 'RAM8'], 5);
+    $this->actingAs($this->adminA)->post('/checkout-requests', [
+        'borrower_user_id' => $this->tech->id, 'ticket_id' => $this->ticket->id, 'submit' => true,
+        'items' => [['purpose' => 'replace', 'replaced_serial' => 'OLD-1', 'for_internal' => true, 'item_type' => 'part', 'part_id' => $ram->id, 'qty' => 1]],
+    ])->assertSessionHasNoErrors();
+    $own = CheckoutRequest::latest('id')->first();
+    $this->actingAs($this->adminA)->post("/checkout-requests/{$own->ulid}/approve")->assertSessionHasNoErrors();
+    $this->actingAs($this->adminA)->post('/checkout-items/'.$own->items()->sole()->id.'/fulfill', ['qty' => 1])->assertSessionHasNoErrors();
+    $this->actingAs($this->tech)->post("/checkout-requests/{$own->ulid}/confirm-receipt")->assertSessionHasNoErrors();
+    expect($own->fresh()->status)->toBe(CheckoutRequest::STATUS_CLOSED);
+
+    $ready = fn () => app(TicketCheckoutState::class)->ready([$this->ticket->id]);
+    expect($ready())->toBe([]);
+
+    // B rejects it: finished there, so the ticket is ready.
+    $this->actingAs($this->adminB)->post("/checkout-requests/{$request->ulid}/reject", ['reject_reason' => 'ไม่มีของ'])->assertSessionHasNoErrors();
+    expect($ready())->toBe([$this->ticket->id]);
 });
 
 it('asks only companies of the group', function () {

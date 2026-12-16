@@ -5,6 +5,7 @@ namespace App\Modules\Platform\CrossTenant;
 use App\Modules\Asset\Actions\CheckoutRequestStatuses;
 use App\Modules\Asset\Actions\OpenOutsideCheckoutRequest;
 use App\Modules\Asset\Models\CheckoutItem;
+use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Models\CrossTenantLink;
 use App\Modules\Platform\Models\TenantShare;
@@ -22,6 +23,9 @@ use Illuminate\Support\Collection;
  */
 class SharedRequests
 {
+    /** A request in these is done with: nothing more will come of it. */
+    public const FINISHED = [CheckoutRequest::STATUS_CLOSED, CheckoutRequest::STATUS_REJECTED, CheckoutRequest::STATUS_CANCELLED];
+
     public function __construct(
         private ShareGateway $gateway,
         private TenantContext $context,
@@ -97,6 +101,93 @@ class SharedRequests
     }
 
     /**
+     * What the user still waits for from other companies of the group, for their "my work": their
+     * requests not decided on yet or approved and not all handed out, and the things they borrowed
+     * there and have not given back (with the day to return them).
+     *
+     * @return array{requests: list<array{id: int, company: string|null, request_no: string|null, ticket_no: string|null, step: string,
+     *     date: string, needed: bool, items: string}>, loans: list<array{key: string, link_id: int, company: string|null, request_no: string|null,
+     *     item_name: string, qty: int, unit: string|null, due: string}>}
+     */
+    public function waitingFor(User $user): array
+    {
+        $links = $this->withStatus(CrossTenantLink::query()
+            ->where('source_tenant_id', $this->context->id())
+            ->where('created_by_id', $user->id)
+            ->where('target_type', CrossTenantLink::TARGET_CHECKOUT)
+            ->where('created_at', '>=', now()->subYear())
+            ->latest('id')
+            ->limit(200)
+            ->get());
+        $open = array_filter($links, fn (array $link) => $link['status'] !== null && ! in_array($link['status'], self::FINISHED, true));
+
+        $requests = [];
+        $loans = [];
+        foreach ($open as $link) {
+            $waiting = match ($link['status']) {
+                CheckoutRequest::STATUS_PENDING => 'pending',
+                CheckoutRequest::STATUS_APPROVED, CheckoutRequest::STATUS_PARTIAL => 'approved',
+                default => null,
+            };
+            if ($waiting !== null) {
+                $requests[] = [
+                    'id' => $link['id'],
+                    'company' => $link['company'],
+                    'request_no' => $link['request_no'],
+                    'ticket_no' => $link['ticket_no'],
+                    'step' => $waiting,
+                    'date' => $link['needed_by'] ?? substr($link['at_local'], 0, 10),
+                    'needed' => $link['needed_by'] !== null,
+                    'items' => collect($link['items'])->map(fn (array $item) => "{$item['item_name']} × {$item['qty_requested']}")->implode(', '),
+                ];
+            }
+            foreach ($link['items'] as $index => $item) {
+                $out = $item['qty_fulfilled'] - $item['qty_returned'];
+                if ($item['checkout_type'] === CheckoutItem::LOAN && $out > 0 && $item['due_return_date'] !== null) {
+                    $loans[] = [
+                        'key' => "{$link['id']}-{$index}",
+                        'link_id' => $link['id'],
+                        'company' => $link['company'],
+                        'request_no' => $link['request_no'],
+                        'item_name' => $item['item_name'],
+                        'qty' => $out,
+                        'unit' => $item['unit'],
+                        'due' => $item['due_return_date'],
+                    ];
+                }
+            }
+        }
+
+        return ['requests' => $requests, 'loans' => $loans];
+    }
+
+    /**
+     * Of these tickets of the company being worked in, those with a request in another company not
+     * finished yet (not ready to close: what was asked for there has not all come and gone).
+     *
+     * @param  list<int>  $ticketIds
+     * @return list<int>
+     */
+    public function unfinishedTickets(array $ticketIds): array
+    {
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        return collect($this->withStatus(CrossTenantLink::query()
+            ->where('source_tenant_id', $this->context->id())
+            ->where('source_type', CrossTenantLink::SOURCE_TICKET)
+            ->whereIn('source_id', $ticketIds)
+            ->where('target_type', CrossTenantLink::TARGET_CHECKOUT)
+            ->get()))
+            ->filter(fn (array $link) => $link['status'] !== null && ! in_array($link['status'], self::FINISHED, true))
+            ->pluck('ticket_id')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * For a request of the company being worked in: which company asked, by whom, for which job.
      *
      * @return array{company: string|null, ticket_no: string|null, by: string|null}|null
@@ -129,11 +220,13 @@ class SharedRequests
 
         return $links->map(fn (CrossTenantLink $link) => [
             'id' => $link->id,
+            'ticket_id' => $link->source_id === null ? null : (int) $link->source_id,
             'company' => $link->targetTenant?->name,
             'ticket_no' => $link->source_label,
             'request_no' => $link->target_label,
             'by' => $link->created_by_name,
             'at' => $link->created_at->toIso8601String(),
+            'at_local' => $link->created_at->timezone(config('app.timezone'))->toDateString(),
             ...($byCompany[$link->target_tenant_id][$link->target_id] ?? ['status' => null, 'items' => []]),
         ])->values()->all();
     }

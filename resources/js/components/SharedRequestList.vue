@@ -24,7 +24,7 @@ defineProps<{ requests: SharedRequestRow[]; showTicket?: boolean }>();
 
 <template>
     <ul class="divide-y rounded-md border text-sm">
-        <li v-for="r in requests" :key="r.id" class="space-y-1.5 p-3">
+        <li v-for="r in requests" :id="`shared-${r.id}`" :key="r.id" class="scroll-mt-20 space-y-1.5 p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <span>
                     <span class="font-semibold">{{ r.company }}</span>

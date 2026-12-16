@@ -4,6 +4,7 @@ namespace App\Modules\Asset\Actions;
 
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\Support\ItemPurpose;
 use Illuminate\Support\Collection;
 
@@ -39,6 +40,9 @@ class TicketCheckoutState
             ->where(fn ($q) => $q->whereIn('ticket_id', $ticketIds)->orWhereHas('items', fn ($q) => $q->whereIn('ticket_id', $ticketIds)))
             ->get();
 
+        // Asked of another company of the group and not finished there: not ready either.
+        $elsewhere = app(SharedRequests::class)->unfinishedTickets($ticketIds);
+
         $state = [];
         foreach ($ticketIds as $ticketId) {
             // Its lines, and the requests they are on.
@@ -53,7 +57,7 @@ class TicketCheckoutState
             $given = $lines->filter(fn (CheckoutItem $item) => $item->qty_fulfilled > 0);
 
             $state[$ticketId] = [
-                'ready' => $closed->isNotEmpty() && $mine->every(fn (CheckoutRequest $request) => in_array($request->status, self::FINISHED, true)),
+                'ready' => $closed->isNotEmpty() && ! in_array($ticketId, $elsewhere, true) && $mine->every(fn (CheckoutRequest $request) => in_array($request->status, self::FINISHED, true)),
                 'delivery' => $given->isNotEmpty() && $given->every(fn (CheckoutItem $item) => in_array($item->purpose, self::DELIVERY_PURPOSES, true)),
                 'requests' => $closed->pluck('request_no')->sort()->values()->all(),
                 'receivers' => $given->flatMap(fn (CheckoutItem $item) => $item->fulfillments->pluck('received_by_name'))

@@ -29,7 +29,7 @@ import { computed, reactive, ref, watch } from 'vue';
 
 interface WorkItem {
     key: string;
-    kind: 'ticket' | 'pm' | 'approve' | 'purchase' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
+    kind: 'ticket' | 'pm' | 'approve' | 'shared' | 'purchase' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
     id?: number;
     title: string;
     date: string;
@@ -152,6 +152,7 @@ type Tone =
     | 'ticket'
     | 'pm'
     | 'approve'
+    | 'shared'
     | 'purchase'
     | 'hand_out'
     | 'done'
@@ -167,13 +168,14 @@ const tones = computed<Tone[]>(() =>
         ? ['pm', 'pm_projected']
         : props.view === 'room'
           ? ['room']
-          : ['ticket', 'pm', 'approve', 'purchase', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
+          : ['ticket', 'pm', 'approve', 'shared', 'purchase', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
 );
 const toneOf = (item: WorkItem): Tone => (item.kind === 'contract' ? (item.when as Tone) : item.kind);
 const toneChip: Record<Tone, string> = {
     ticket: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100',
     pm: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100',
     approve: 'bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100',
+    shared: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-100',
     purchase: 'bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-100',
     hand_out: 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-100',
     done: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
@@ -188,6 +190,7 @@ const toneDot: Record<Tone, string> = {
     ticket: 'bg-sky-500',
     pm: 'bg-teal-500',
     approve: 'bg-fuchsia-500',
+    shared: 'bg-cyan-500',
     purchase: 'bg-lime-500',
     hand_out: 'bg-orange-500',
     done: 'bg-green-500',

@@ -251,7 +251,10 @@ const getJson = async <T,>(url: string): Promise<T> => {
 const company = ref<number | null>(null);
 const otherCompany = computed(() => (props.companies ?? []).find((c) => c.id === company.value) ?? null);
 const itemsUrl = (params: { q?: string; category?: number } = {}) =>
-    otherCompany.value ? route('platform.shared-search.items', { company: otherCompany.value.id, q: params.q }) : route('asset.requests.items', params);
+    otherCompany.value ? route('platform.shared-search.items', { company: otherCompany.value.id, ...params }) : route('asset.requests.items', params);
+// The categories of the picker: ours, or those of the company asked (looked up when it is chosen).
+const otherCategories = ref<{ id: number; name: string }[]>([]);
+const pickerCategories = computed(() => (otherCompany.value ? otherCategories.value : props.categories));
 
 // --- Line picker ----------------------------------------------------------------------------
 const itemSearch = ref('');
@@ -319,6 +322,15 @@ watch(company, () => {
     itemCategory.value = null;
     itemResults.value = null;
     showFrequent.value = false;
+    otherCategories.value = [];
+    const asked = otherCompany.value;
+    if (asked) {
+        getJson<{ id: number; name: string }[]>(route('platform.shared-search.categories', { company: asked.id }))
+            .then((rows) => {
+                if (otherCompany.value?.id === asked.id) otherCategories.value = rows;
+            })
+            .catch(() => {});
+    }
 });
 
 // Several at once: ticked in the list — across searches — then added together.
@@ -602,14 +614,14 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                     <Label for="item_search" required>{{ t('requests.add_item') }}</Label>
                     <div class="flex flex-col gap-2 sm:flex-row">
                         <select
-                            v-if="categories.length && !otherCompany"
+                            v-if="pickerCategories.length"
                             v-model="itemCategory"
                             :aria-label="t('requests.category')"
                             :disabled="full"
                             class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs sm:w-56"
                         >
                             <option :value="null">{{ t('requests.all_categories') }}</option>
-                            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+                            <option v-for="category in pickerCategories" :key="category.id" :value="category.id">{{ category.name }}</option>
                         </select>
                         <Input
                             id="item_search"
