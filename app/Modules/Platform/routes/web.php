@@ -26,10 +26,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('settings/alerts', [AlertSettingsController::class, 'update'])->name('platform.alerts.update');
     Route::post('settings/alerts/test', [AlertSettingsController::class, 'test'])->name('platform.alerts.test');
 
-    // Sharing data with other companies: what the company shares and receives, and searching what others share.
+    // Sharing data with other companies: what the company shares and receives; issuing and lending
+    // between the companies of the checkout group (from the issue/loan form).
     Route::get('settings/shares', [CompanyShareController::class, 'index'])->name('platform.company-shares.index');
     Route::post('settings/shares/{share}', [CompanyShareController::class, 'decide'])->whereNumber('share')->name('platform.company-shares.decide');
-    Route::get('shared-search', SharedSearchController::class)->name('platform.shared-search');
+    Route::get('shared-search/items', [SharedSearchController::class, 'items'])->name('platform.shared-search.items');
     Route::post('shared-search/requests', [SharedSearchController::class, 'store'])->name('platform.shared-search.request');
 
     // A person who also works in another company moves there (their own account of that company).

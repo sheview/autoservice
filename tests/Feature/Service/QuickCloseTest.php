@@ -47,7 +47,7 @@ it('closes a job in one go: report, photos, parts asked for, place, then resolve
     ])->assertSessionHasNoErrors()->assertRedirect("/tickets/{$this->ticket->ulid}");
 
     $ticket = $this->ticket->fresh();
-    expect($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->cause)->toContain('ร้อนผิดปกติ')->toContain('เปลี่ยนอะไหล่')
         ->and($ticket->approver_name)->toBe('Khun A')
         ->and($ticket->warranty_status)->toBe('out_of_warranty')
@@ -72,7 +72,7 @@ it('asks for more than is in stock: what is missing is owed when handed out', fu
     ($this->close)(['parts' => [['part_id' => $this->part->id, 'qty' => 2], ['part_id' => $this->part->id, 'qty' => 2]]])
         ->assertSessionHasNoErrors();
 
-    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
         ->and(Part::find($this->part->id)->qty_on_hand)->toBe(3)
         ->and(CheckoutRequest::sole()->items()->sum('qty_requested'))->toEqual(4);
 });
@@ -98,7 +98,7 @@ it('closes only with a sign-off on the screen: a solution, the technician\'s sig
     // a solution typed in (not one of the chips) counts
     ($this->close)(['solutions' => ['ล้างพัดลม CPU'], 'signer_name' => 'Khun Signer'])->assertSessionHasNoErrors();
     $ticket = $this->ticket->fresh();
-    expect($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->cause)->toContain('ล้างพัดลม CPU')
         ->and($ticket->approver_name)->toBe('Khun Signer')
         ->and($ticket->getFirstMedia(Ticket::SIGNATURE)?->getCustomProperty('signer'))->toBe('Khun Signer')
@@ -117,7 +117,7 @@ it('closes without the customer\'s signature when they do not sign: still a solu
 
     ($this->close)([...$unsigned, 'unsigned_reason' => 'ลูกค้าไม่อยู่หน้างาน'])->assertSessionHasNoErrors();
     $ticket = $this->ticket->fresh();
-    expect($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->approver_name)->toBe('(ลูกค้าไม่ได้ลงนาม)')
         ->and($ticket->cause)->toContain('ลูกค้าไม่ได้ลงนาม: ลูกค้าไม่อยู่หน้างาน')
         ->and($ticket->getFirstMedia(Ticket::TECH_SIGNATURE)?->getCustomProperty('signer'))->toBe('Tech One')
@@ -138,7 +138,7 @@ it('closes with the job sheet signed on paper instead: its photo, no signatures 
     ($this->close)([...$paper, 'signed_sheet' => UploadedFile::fake()->image('sheet.jpg')])->assertSessionHasNoErrors();
 
     $ticket = $this->ticket->fresh();
-    expect($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->approver_name)->toBe('Khun Paper')
         ->and($ticket->getMedia(Ticket::PHOTOS)->sole()->getCustomProperty('stage'))->toBe('signed_sheet')
         ->and($ticket->getFirstMedia(Ticket::TECH_SIGNATURE))->toBeNull()
@@ -153,7 +153,7 @@ it('lets only who may finish the job close it', function () {
 
     // A dispatcher may (tickets.assign over the company).
     ($this->close)([], $this->helpdesk)->assertSessionHasNoErrors();
-    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED);
+    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
 });
 
 it('lets the company admin keep its symptom and fix chips', function () {

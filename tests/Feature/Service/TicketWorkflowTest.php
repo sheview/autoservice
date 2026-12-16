@@ -31,7 +31,7 @@ function moveTicket(Ticket $ticket, string $action, ?string $comment = null)
     return test()->post("/tickets/{$ticket->ulid}/move", array_filter(['action' => $action, 'comment' => $comment]));
 }
 
-it('runs a ticket from assignment to approval and keeps the SLA clock right', function () {
+it('runs a ticket from assignment to closing in one step and keeps the SLA clock right', function () {
     // 8x5: Monday 09:00 + 8 business hours = Monday 17:00
     expect($this->ticket->resolve_due_at->format('Y-m-d H:i'))->toBe('2026-06-15 17:00');
 
@@ -55,29 +55,33 @@ it('runs a ticket from assignment to approval and keeps the SLA clock right', fu
         ->and($ticket->resolve_due_at->format('Y-m-d H:i'))->toBe('2026-06-16 11:00')
         ->and($ticket->responded_at->format('H:i'))->toBe('10:00');
 
+    // Closing is one step: no approval after it.
     $this->travelTo('2026-06-15 15:00');
     moveTicket($this->ticket, 'resolve')->assertSessionHasNoErrors();
-    moveTicket($this->ticket, 'approve')->assertForbidden();
 
-    // Closing is for tickets.approve (the customer) or tickets.close (helpdesk, admin), not the technician.
-    expect($this->helpdesk->can('approve', $this->ticket->fresh()))->toBeTrue();
+    $ticket = $this->ticket->fresh();
+    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
+        ->and($ticket->resolved_at->format('Y-m-d H:i'))->toBe('2026-06-15 15:00')
+        ->and($ticket->closed_at->format('Y-m-d H:i'))->toBe('2026-06-15 15:00')
+        ->and($ticket->events()->where('type', 'status')->pluck('to_status')->all())
+        ->toBe(['in_progress', 'on_hold', 'in_progress', 'closed'])
+        ->and($ticket->events()->where('to_status', 'on_hold')->value('body'))->toBe('รออะไหล่จากผู้ขาย');
+});
+
+it('still closes, or sends back, a ticket left waiting for approval from before', function () {
+    $this->actingAs($this->helpdesk)->post("/tickets/{$this->ticket->ulid}/assign", ['assignee_id' => $this->tech->id])->assertSessionHasNoErrors();
+    $this->ticket->refresh()->forceFill(['status' => Ticket::STATUS_RESOLVED, 'resolved_at' => now()])->save();
 
     $admin = userWithRole('admin_company');
+    $this->actingAs($this->tech);
+    moveTicket($this->ticket, 'approve')->assertForbidden();
     $this->actingAs($admin);
     moveTicket($this->ticket, 'reject', 'ยังพิมพ์ไม่ออก')->assertSessionHasNoErrors();
     expect($this->ticket->fresh()->only(['status', 'resolved_at']))->toBe(['status' => 'in_progress', 'resolved_at' => null]);
 
-    $this->actingAs($this->tech);
-    moveTicket($this->ticket, 'resolve');
-    $this->actingAs($admin);
+    $this->ticket->refresh()->forceFill(['status' => Ticket::STATUS_RESOLVED, 'resolved_at' => now()])->save();
     moveTicket($this->ticket, 'approve')->assertSessionHasNoErrors();
-
-    $ticket = $this->ticket->fresh();
-    expect($ticket->status)->toBe(Ticket::STATUS_CLOSED)
-        ->and($ticket->closed_at)->not->toBeNull()
-        ->and($ticket->events()->where('type', 'status')->pluck('to_status')->all())
-        ->toBe(['in_progress', 'on_hold', 'in_progress', 'resolved', 'in_progress', 'resolved', 'closed'])
-        ->and($ticket->events()->where('to_status', 'on_hold')->value('body'))->toBe('รออะไหล่จากผู้ขาย');
+    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
 });
 
 it('refuses moves that the status does not allow', function () {
@@ -128,9 +132,9 @@ it('shows the buttons the user may press', function () {
             ->where('assignees', fn ($users) => collect($users)->pluck('name')->contains('Tech North')));
 });
 
-it('moves the due times when the priority changes', function () {
+it('moves the due times when a new title changes the priority', function () {
     $this->actingAs($this->helpdesk)->put("/tickets/{$this->ticket->ulid}", [
-        'title' => 'Now urgent', 'priority' => 'low', 'source' => 'email',
+        'title' => 'ขอตั้งค่า VLAN', 'priority' => 'critical', 'source' => 'email',
     ])->assertSessionHasNoErrors();
 
     $ticket = $this->ticket->fresh();
@@ -221,7 +225,7 @@ it('needs the repair report before the job is done or closed', function () {
 
     $this->actingAs($this->tech)->post("/tickets/{$ticket->ulid}/report", ['cause' => 'Fan dead', 'approver_name' => 'Khun A'])->assertSessionHasNoErrors();
     $this->actingAs($this->tech)->post("/tickets/{$ticket->ulid}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
-    expect($ticket->fresh()->status)->toBe('resolved');
+    expect($ticket->fresh()->status)->toBe('closed');
 });
 
 it('gives a ticket to a role: everyone with it sees the job in their work, and whoever starts it takes it', function () {

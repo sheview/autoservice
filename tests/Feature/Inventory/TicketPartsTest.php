@@ -114,7 +114,6 @@ it('takes back lent parts and spares after the job is closed', function () {
     // the job is closed; nothing more can be asked for, but what was lent still comes back
     app(MoveTicket::class)->handle($this->ticket, 'start', $this->tech);
     app(MoveTicket::class)->handle($this->ticket, 'resolve', $this->tech);
-    app(MoveTicket::class)->handle($this->ticket, 'approve', $this->admin);
 
     $this->actingAs($this->tech)->get($this->url)->assertInertia(fn (Assert $page) => $page
         ->where('checkoutUrl', null)->where('parts.canReturn', true));

@@ -6,6 +6,7 @@ use App\Modules\Platform\Actions\SendAlert;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
+use App\Modules\Service\Support\TicketViewLink;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,7 +48,7 @@ class OpenForwardedTicket
                 'priority' => __("ui.tickets.priorities.{$ticket->priority}"),
                 'contact' => $ticket->contact_name,
                 'actor' => $from,
-            ], route('service.tickets.show', $ticket));
+            ], TicketViewLink::url($ticket));
 
             return $ticket;
         });

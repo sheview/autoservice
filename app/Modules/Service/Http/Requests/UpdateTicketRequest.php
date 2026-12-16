@@ -5,6 +5,7 @@ namespace App\Modules\Service\Http\Requests;
 use App\Modules\Document\Support\Attachments;
 use App\Modules\Service\Actions\UpdateTicket;
 use App\Modules\Service\Models\Ticket;
+use App\Modules\Service\Support\TitlePriority;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
@@ -22,6 +23,13 @@ class UpdateTicketRequest extends FormRequest
         if ($this->has('device_name')) {
             $this->merge(['device_serial_unknown' => $this->boolean('device_serial_unknown')]);
         }
+
+        // The priority follows the title: a new title takes its priority, the same title keeps the
+        // ticket's (one opened before the priority came from the title keeps what was picked then).
+        $ticket = $this->route('ticket');
+        $this->merge([
+            'priority' => trim((string) $this->input('title')) === $ticket->title ? $ticket->priority : TitlePriority::of($this->input('title')),
+        ]);
     }
 
     /** The ticket's device is not in the system: described by hand, and corrected here. */

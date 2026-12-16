@@ -7,6 +7,7 @@ use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Actions\DecideTenantShare;
 use App\Modules\Platform\Actions\SaveTenantShare;
+use App\Modules\Platform\CrossTenant\CheckoutGroup;
 use App\Modules\Platform\Models\TenantShare;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Tenancy\Models\Branch;
@@ -37,7 +38,8 @@ class TenantShareController extends Controller
         return Inertia::render('Platform/Tenants/Shares', [
             'tenant' => $tenant->only(['ulid', 'name']),
             'branches' => $context->run($tenant, fn () => Branch::orderBy('name')->get(['id', 'name'])),
-            'abilities' => TenantShare::ABILITIES,
+            // Parts and assets go only between the checkout group (CheckoutGroup), not by share.
+            'abilities' => self::abilities(),
             'companies' => Tenant::query()
                 ->where('is_platform', false)
                 ->whereKeyNot($tenant->id)
@@ -71,7 +73,7 @@ class TenantShareController extends Controller
 
         $data = $request->validate([
             'abilities' => ['required', 'array', 'min:1'],
-            'abilities.*' => [Rule::in(TenantShare::ABILITIES)],
+            'abilities.*' => [Rule::in(self::abilities())],
             // Who: roles, people, or both; at least one of them.
             'roles' => ['array', 'required_without:user_ids'],
             'roles.*' => ['string', 'max:100'],
@@ -109,5 +111,11 @@ class TenantShareController extends Controller
     {
         abort_if($tenant->is_platform, 404);
         abort_if($impersonation->active() || ! $request->user()->checkPermissionTo(TenantModuleController::PERMISSION), 403);
+    }
+
+    /** @return list<string> what a share can still give: not parts and assets (CheckoutGroup) */
+    private static function abilities(): array
+    {
+        return array_values(array_diff(TenantShare::ABILITIES, CheckoutGroup::ABILITIES));
     }
 }

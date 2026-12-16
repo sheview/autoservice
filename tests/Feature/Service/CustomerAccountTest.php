@@ -105,7 +105,7 @@ it('hides internal notes from a customer account and keeps its comments public',
     expect($ticket->events()->where('body', 'รับทราบ')->value('is_internal'))->toBeFalse();
 });
 
-it('lets the customer confirm or reject the fix of its own ticket only', function () {
+it('tells the customer its own ticket is closed, with nothing left to confirm', function () {
     $tech = userWithRole('technician');
     $ticket = openTicket($this->client, ['customer_id' => $this->acme->id, 'asset_id' => $this->acmeAsset->id]);
     $this->actingAs($this->helpdesk)->post("/tickets/{$ticket->ulid}/assign", ['assignee_id' => $tech->id]);
@@ -115,13 +115,12 @@ it('lets the customer confirm or reject the fix of its own ticket only', functio
     $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'cancel', 'comment' => 'x'])->assertForbidden();
 
     $this->actingAs($tech)->post("/tickets/{$ticket->ulid}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
-    // the reporting customer is asked to confirm
+    // closed in one step; the reporting customer is told
+    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
     Notification::assertSentTo($this->client, TicketNotification::class, fn ($n) => $n->event === 'resolved');
 
     $this->actingAs($this->client)->get("/tickets/{$ticket->ulid}")
-        ->assertInertia(fn (Assert $page) => $page->where('actions', ['approve', 'reject']));
-    $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'approve', 'score' => 5])->assertSessionHasNoErrors();
-    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
+        ->assertInertia(fn (Assert $page) => $page->where('actions', []));
 
     // another customer's account cannot touch it
     $betaClient = userWithRole('customer_it', ['customer_id' => $this->beta->id]);

@@ -22,13 +22,15 @@ beforeEach(function () {
     $this->acme = createCustomer(['code' => 'ACME', 'name' => 'Acme']);
     $this->client = userWithRole('customer_it', ['name' => 'Acme IT', 'customer_id' => $this->acme->id]);
 
-    // A ticket of Acme the technician has fixed ("resolved"), waiting for the customer to close it.
+    // A ticket of Acme left "resolved" (waiting for the customer to close it) from before closing
+    // became one step: still closed with "approve".
     $this->resolved = function (): Ticket {
         $ticket = openTicket($this->client, ['title' => 'Printer jam', 'customer_id' => $this->acme->id]);
         app(AssignTicket::class)->handle($ticket, $this->tech->id, $this->helpdesk);
         app(MoveTicket::class)->handle($ticket, 'start', $this->tech);
+        $ticket->forceFill(['status' => Ticket::STATUS_RESOLVED, 'resolved_at' => now()])->save();
 
-        return app(MoveTicket::class)->handle($ticket, 'resolve', $this->tech);
+        return $ticket;
     };
 
     $this->signature = 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('s.png', 10, 10)->getContent());
@@ -96,16 +98,14 @@ it('takes the customer\'s score on the technician\'s phone when they sign the jo
 
     $close(['score' => 5, 'rating_comment' => 'ดีมาก'])->assertSessionHasNoErrors();
 
-    // keyed by the technician, rated by the customer who signed
-    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
+    // closed, keyed by the technician, rated by the customer who signed
+    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
         ->and(TicketSurvey::sole()->only(['ticket_id', 'score', 'comment', 'answered_by', 'answered_name', 'on_paper', 'assignee_id']))->toBe([
             'ticket_id' => $ticket->id, 'score' => 5, 'comment' => 'ดีมาก', 'answered_by' => $this->tech->id,
             'answered_name' => 'Khun A', 'on_paper' => false, 'assignee_id' => $this->tech->id,
         ]);
 
-    // the office closes it later: the same survey, already answered, nobody is asked again
-    $this->actingAs($this->admin)->post("/tickets/{$ticket->ulid}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
-    expect(TicketSurvey::sole()->score)->toBe(5);
+    // already answered: nobody is asked again
     Notification::assertSentTimes(SurveyInvitation::class, 0);
 });
 
@@ -135,18 +135,20 @@ it('takes a score ticked on the paper sheet if given, and none when the customer
         'solutions' => ['เปลี่ยนอะไหล่'], 'unsigned' => true, 'tech_signature' => $this->signature, 'score' => 5,
     ])->assertSessionHasNoErrors();
 
-    expect($paperNoScore->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
-        ->and($unsigned->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
-        ->and(TicketSurvey::whereIn('ticket_id', [$paperNoScore->id, $unsigned->id])->count())->toBe(0);
+    // closed; with no score the survey waits for the customer
+    expect($paperNoScore->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
+        ->and($unsigned->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
+        ->and(TicketSurvey::whereIn('ticket_id', [$paperNoScore->id, $unsigned->id])->whereNotNull('answered_at')->count())->toBe(0);
 });
 
-it('clears the sign-off score when the customer says the job is not done', function () {
+it('clears the sign-off score when the customer sends back a ticket left waiting from before', function () {
     $ticket = openTicket($this->client, ['customer_id' => $this->acme->id], warrantyChecked: false, reportFilled: false);
     app(AssignTicket::class)->handle($ticket, $this->tech->id, $this->helpdesk);
     $this->actingAs($this->tech)->post("/tickets/{$ticket->ulid}/close", [
         'solutions' => ['เปลี่ยนอะไหล่'], 'warranty_status' => 'out_of_warranty',
         'signer_name' => 'Khun A', 'tech_signature' => $this->signature, 'signature' => $this->signature, 'score' => 5,
     ])->assertSessionHasNoErrors();
+    $ticket->refresh()->forceFill(['status' => Ticket::STATUS_RESOLVED, 'closed_at' => null])->save();
 
     $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'reject', 'comment' => 'ยังเสียอยู่'])
         ->assertSessionHasNoErrors();
@@ -156,10 +158,10 @@ it('clears the sign-off score when the customer says the job is not done', funct
         ->and($survey->only(['score', 'comment', 'answered_by', 'answered_name']))->toBe(['score' => null, 'comment' => null, 'answered_by' => null, 'answered_name' => null])
         ->and($survey->answered_at)->toBeNull();
 
-    // fixed again: the customer scores it as they close it
+    // fixed again: closed, the same survey waits for the customer
     app(MoveTicket::class)->handle($ticket->fresh(), 'resolve', $this->tech);
-    $this->actingAs($this->client)->post("/tickets/{$ticket->ulid}/move", ['action' => 'approve', 'score' => 3])->assertSessionHasNoErrors();
-    expect(TicketSurvey::sole()->only(['score', 'answered_by']))->toBe(['score' => 3, 'answered_by' => $this->client->id]);
+    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
+        ->and(TicketSurvey::sole()->answered_at)->toBeNull();
 });
 
 it('keeps scores to the company: a job of another company cannot be closed and scored', function () {
@@ -169,8 +171,9 @@ it('keeps scores to the company: a job of another company cannot be closed and s
         $ticket = openTicket($helpdesk, ['customer_id' => createCustomer(['code' => 'THEIRS'])->id]);
         app(AssignTicket::class)->handle($ticket, $tech->id, $helpdesk);
         app(MoveTicket::class)->handle($ticket, 'start', $tech);
+        $ticket->forceFill(['status' => Ticket::STATUS_RESOLVED, 'resolved_at' => now()])->save();
 
-        return app(MoveTicket::class)->handle($ticket, 'resolve', $tech);
+        return $ticket;
     });
 
     $this->actingAs($this->client)->post("/tickets/{$theirs->ulid}/move", ['action' => 'approve', 'score' => 1, 'rating_comment' => 'x'])

@@ -53,7 +53,7 @@ it('marks a ticket of deliveries done by itself once what was handed out has bee
 
     $ticket = $ticket->fresh();
     expect($request->fresh()->status)->toBe(CheckoutRequest::STATUS_CLOSED)
-        ->and($ticket->status)->toBe(Ticket::STATUS_RESOLVED)
+        ->and($ticket->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->cause)->toContain("ส่งมอบตามใบเบิก {$request->request_no}")->toContain('Tech One')
         ->and($ticket->approver_name)->toBe('Tech One')
         // no device: no warranty was made up
@@ -69,7 +69,7 @@ it('waits for every request of the ticket', function () {
     expect($ticket->fresh()->status)->toBe(Ticket::STATUS_ASSIGNED);
 
     ($this->receive)($second);
-    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->fresh()->cause)->toContain($first->request_no)->toContain($second->request_no);
 });
 
@@ -93,7 +93,7 @@ it('leaves a repair to the technician, shown ready to close, and closes ticked o
     $this->actingAs($this->tech)->post('/tickets/resolve-ready', ['tickets' => [$ticket->ulid, $other->ulid]])
         ->assertSessionHas('success')->assertSessionHas('warning', fn ($message) => str_contains($message, $other->ticket_no));
 
-    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($ticket->fresh()->cause)->toContain("ใช้ของตามใบเบิก {$repair->request_no}")
         ->and($other->fresh()->status)->toBe(Ticket::STATUS_ASSIGNED);
 });

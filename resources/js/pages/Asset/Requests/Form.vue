@@ -38,6 +38,8 @@ const props = defineProps<{
     // May open a purchase request for what is not there (or not free).
     canPurchase: boolean;
     can: { view: boolean; create: boolean; forOthers: boolean; approve: boolean; fulfill: boolean; return: boolean };
+    // Other companies of the checkout group to ask instead: the request is made there (new requests only).
+    companies?: { id: number; name: string; parts: boolean; assets: boolean }[];
     // Start with this line (?asset= / ?part=) and this ticket (?ticket=).
     firstItem: CheckoutItemOption | null;
     ticket: CheckoutTicketOption | null;
@@ -243,6 +245,14 @@ const getJson = async <T,>(url: string): Promise<T> => {
     return (await response.json()) as T;
 };
 
+// --- Which company to ask: ours, or another of the checkout group -------------------------
+// Another company's things are looked up there, and the request is made there (its approver
+// decides, its store hands out and takes back into its own stock).
+const company = ref<number | null>(null);
+const otherCompany = computed(() => (props.companies ?? []).find((c) => c.id === company.value) ?? null);
+const itemsUrl = (params: { q?: string; category?: number } = {}) =>
+    otherCompany.value ? route('platform.shared-search.items', { company: otherCompany.value.id, q: params.q }) : route('asset.requests.items', params);
+
 // --- Line picker ----------------------------------------------------------------------------
 const itemSearch = ref('');
 const itemResults = ref<{ assets: CheckoutItemOption[]; parts: CheckoutItemOption[] } | null>(null);
@@ -260,9 +270,7 @@ watch([itemSearch, itemCategory], () => {
     itemTimer = setTimeout(async () => {
         searching.value = true;
         try {
-            itemResults.value = await getJson(
-                route('asset.requests.items', { q: itemSearch.value.trim() || undefined, category: itemCategory.value ?? undefined }),
-            );
+            itemResults.value = await getJson(itemsUrl({ q: itemSearch.value.trim() || undefined, category: itemCategory.value ?? undefined }));
         } catch {
             itemResults.value = { assets: [], parts: [] };
         } finally {
@@ -275,7 +283,7 @@ watch([itemSearch, itemCategory], () => {
 const frequent = ref<{ assets: CheckoutItemOption[]; parts: CheckoutItemOption[] } | null>(null);
 const showFrequent = ref(false);
 const openFrequent = async () => {
-    if (itemSearch.value.trim() !== '' || full.value) return;
+    if (itemSearch.value.trim() !== '' || full.value || otherCompany.value) return;
     showFrequent.value = true;
     if (frequent.value) return;
     try {
@@ -302,6 +310,16 @@ const addLine = (option: CheckoutItemOption) => {
     lines.value.push(lineFrom(option));
 };
 const removeLine = (index: number) => lines.value.splice(index, 1);
+
+// Another company: its own things only, so what was picked from the other goes.
+watch(company, () => {
+    lines.value = [];
+    ticked.value = [];
+    itemSearch.value = '';
+    itemCategory.value = null;
+    itemResults.value = null;
+    showFrequent.value = false;
+});
 
 // Several at once: ticked in the list — across searches — then added together.
 const optionKey = (option: CheckoutItemOption) => `${option.item_type}-${option.asset_id ?? option.part_id}`;
@@ -330,7 +348,7 @@ const addByCodes = async () => {
     for (const code of codes) {
         let found = { assets: [] as CheckoutItemOption[], parts: [] as CheckoutItemOption[] };
         try {
-            found = await getJson(route('asset.requests.items', { q: code }));
+            found = await getJson(itemsUrl({ q: code }));
         } catch {
             // left as not found
         }
@@ -431,7 +449,31 @@ const removeKept = (id: number) => {
     keptSheets.value = keptSheets.value.filter((file) => file.id !== id);
 };
 
+// Asked of another company of the group: sent for approval there (no draft, no job sheet).
+const askOther = () => {
+    const other = otherCompany.value!;
+    form.transform((data) => ({
+        company: other.id,
+        ticket_id: lines.value.find((line) => line.about.ticket?.id)?.about.ticket?.id ?? null,
+        borrower_phone: data.borrower_phone || null,
+        needed_by: data.needed_by || null,
+        items: lines.value.map((line) => ({
+            item_type: line.item_type,
+            id: line.item_type === 'asset' ? line.asset_id : line.part_id,
+            qty: line.lot ? line.qty : 1,
+            checkout_type: line.item_type === 'part' ? 'issue' : line.checkout_type,
+            due_return_date: line.item_type === 'asset' && line.checkout_type === 'loan' ? line.due_return_date || null : null,
+            note: line.note || null,
+        })),
+    }));
+    form.post(route('platform.shared-search.request'), { preserveScroll: true });
+};
+
 const save = (submit: boolean, thenPurchase: string | null = null) => {
+    if (otherCompany.value) {
+        askOther();
+        return;
+    }
     form.transform((data) => ({
         borrower_user_id: !props.can.forOthers ? me.id : borrowerKind.value === 'staff' ? data.borrower_user_id : null,
         borrower_name: props.can.forOthers && borrowerKind.value === 'other' ? data.borrower_name : null,
@@ -490,7 +532,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
             <section class="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
                 <h3 class="text-sm font-semibold sm:col-span-2">{{ t('requests.header_section') }}</h3>
 
-                <template v-if="can.forOthers">
+                <template v-if="can.forOthers && !otherCompany">
                     <div class="grid content-start gap-2 sm:col-span-2">
                         <Label>{{ t('requests.borrower') }}</Label>
                         <div class="flex flex-wrap gap-4 text-sm">
@@ -544,11 +586,23 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                     <span class="text-xs text-muted-foreground">{{ t('requests.lines_max', { count: lines.length, max: maxItems }) }}</span>
                 </div>
 
+                <div v-if="companies?.length" class="space-y-2">
+                    <Label for="company">{{ t('requests.company') }}</Label>
+                    <select id="company" v-model="company" :class="selectClass" class="sm:w-96">
+                        <option :value="null">{{ t('requests.company_own') }}</option>
+                        <option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option>
+                    </select>
+                    <p v-if="otherCompany" class="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                        {{ t('requests.company_other_hint', { company: otherCompany.name }) }}
+                    </p>
+                    <InputError :message="(form.errors as Record<string, string>).company" />
+                </div>
+
                 <div class="space-y-2">
                     <Label for="item_search" required>{{ t('requests.add_item') }}</Label>
                     <div class="flex flex-col gap-2 sm:flex-row">
                         <select
-                            v-if="categories.length"
+                            v-if="categories.length && !otherCompany"
                             v-model="itemCategory"
                             :aria-label="t('requests.category')"
                             :disabled="full"
@@ -629,7 +683,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                                         {{ t('requests.available', { qty: option.available, unit: option.unit ?? '' }) }}
                                     </span>
                                     <Button
-                                        v-if="canPurchase && option.available <= 0"
+                                        v-if="canPurchase && !otherCompany && option.available <= 0"
                                         type="button"
                                         size="sm"
                                         variant="outline"
@@ -780,7 +834,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
             </section>
 
             <!-- The job sheet, optional: its paper attached (PDF or photo) -->
-            <section class="space-y-2 rounded-md border p-4">
+            <section v-if="!otherCompany" class="space-y-2 rounded-md border p-4">
                 <h3 class="text-sm font-semibold">{{ t('requests.work_order_title') }}</h3>
                 <p v-if="hasTicket" class="flex items-center gap-1 text-sm text-green-700 dark:text-green-400">
                     <Check class="h-4 w-4" />{{ t('requests.work_order_has_ticket') }}
@@ -820,7 +874,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
 
             <div class="flex flex-wrap gap-2">
                 <Button type="submit" :disabled="form.processing || lines.length === 0">{{ t('requests.send') }}</Button>
-                <Button type="button" variant="outline" :disabled="form.processing || lines.length === 0" @click="save(false)">
+                <Button v-if="!otherCompany" type="button" variant="outline" :disabled="form.processing || lines.length === 0" @click="save(false)">
                     {{ t('requests.save_draft') }}
                 </Button>
                 <Button type="button" variant="ghost" as-child>

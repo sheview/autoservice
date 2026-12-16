@@ -54,7 +54,7 @@ it('asks for tracked parts by quantity and takes the pieces chosen when they are
     ])->assertSessionHasNoErrors();
 
     // closed; nothing out of stock until the request is handed out
-    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED)
+    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED)
         ->and($this->ssd->fresh()->qty_on_hand)->toBe(3)
         ->and($this->fan->fresh()->qty_on_hand)->toBe(5);
 

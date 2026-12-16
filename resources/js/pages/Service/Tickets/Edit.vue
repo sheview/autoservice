@@ -3,6 +3,7 @@ import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue
 import AttachmentPicker from '@/components/AttachmentPicker.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketTitlePicker from '@/components/TicketTitlePicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps<{
     ticket: {
@@ -35,7 +37,8 @@ const props = defineProps<{
     } | null;
     attachments: Attachment[];
     outOfContract: boolean;
-    priorities: string[];
+    titlePriorities: Record<string, string>;
+    defaultPriority: string;
     sources: string[];
 }>();
 
@@ -48,7 +51,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 const form = useForm({
     title: props.ticket.title,
     description: props.ticket.description ?? '',
-    priority: props.ticket.priority,
     source: props.ticket.source,
     contact_name: props.ticket.contact_name ?? '',
     contact_phone: props.ticket.contact_phone ?? '',
@@ -61,6 +63,11 @@ const form = useForm({
     device_ip: props.device?.device_ip ?? '',
     attachments: [] as File[],
 });
+
+// The priority follows the title (the server sets it the same way): the same title keeps the ticket's.
+const priority = computed(() =>
+    form.title.trim() === props.ticket.title ? props.ticket.priority : (props.titlePriorities[form.title.trim()] ?? props.defaultPriority),
+);
 
 // Files go as multipart, which PHP only reads on POST: send a POST that says PUT.
 const submit = () => form.transform((data) => ({ ...data, _method: 'put' })).post(route('service.tickets.update', props.ticket.ulid));
@@ -94,11 +101,11 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </div>
 
                 <div class="grid content-start gap-2">
-                    <Label for="priority" required>{{ t('tickets.priority') }}</Label>
-                    <select id="priority" v-model="form.priority" :class="selectClass">
-                        <option v-for="priority in priorities" :key="priority" :value="priority">{{ t(`tickets.priorities.${priority}`) }}</option>
-                    </select>
-                    <InputError :message="form.errors.priority" />
+                    <Label>{{ t('tickets.priority') }}</Label>
+                    <div class="flex h-9 items-center gap-2">
+                        <TicketPriorityBadge :priority="priority" />
+                        <span class="text-xs text-muted-foreground">{{ t('tickets.priority_from_title') }}</span>
+                    </div>
                 </div>
 
                 <div class="grid content-start gap-2">

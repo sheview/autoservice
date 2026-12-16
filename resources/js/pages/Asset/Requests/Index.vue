@@ -4,6 +4,7 @@ import Pagination from '@/components/Pagination.vue';
 import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
 import RequestSteps from '@/components/RequestSteps.vue';
 import SerialHits, { type SerialHit } from '@/components/SerialHits.vue';
+import SharedRequestList, { type SharedRequestRow } from '@/components/SharedRequestList.vue';
 import StatTile from '@/components/StatTile.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,8 @@ const props = defineProps<{
     };
     statuses: string[];
     serialHits: SerialHit[];
+    // Asked of other companies of the checkout group (made there): where they stand.
+    otherRequests: SharedRequestRow[];
     can: { view: boolean; create: boolean; forOthers: boolean; approve: boolean; fulfill: boolean; return: boolean };
 }>();
 
@@ -357,6 +360,11 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                 </div>
                 <Pagination :paginator="lines" />
             </template>
+
+            <section v-if="otherRequests.length" class="space-y-2">
+                <h3 class="font-semibold">{{ t('requests.other_companies') }}</h3>
+                <SharedRequestList :requests="otherRequests" show-ticket />
+            </section>
         </div>
     </AppLayout>
 </template>

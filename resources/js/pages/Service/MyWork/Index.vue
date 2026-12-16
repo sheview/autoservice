@@ -29,7 +29,7 @@ import { computed, reactive, ref, watch } from 'vue';
 
 interface WorkItem {
     key: string;
-    kind: 'ticket' | 'pm' | 'approve' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
+    kind: 'ticket' | 'pm' | 'approve' | 'purchase' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
     id?: number;
     title: string;
     date: string;
@@ -148,20 +148,33 @@ const buckets = computed(() => [
 const showDone = ref(false);
 
 // --- colours: few, by kind (a contract's start and end apart); an overdue job stands out ---
-type Tone = 'ticket' | 'pm' | 'approve' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract_start' | 'contract_end' | 'pm_projected' | 'room';
+type Tone =
+    | 'ticket'
+    | 'pm'
+    | 'approve'
+    | 'purchase'
+    | 'hand_out'
+    | 'done'
+    | 'loan'
+    | 'personal'
+    | 'contract_start'
+    | 'contract_end'
+    | 'pm_projected'
+    | 'room';
 // The legend shows the kinds this view can have.
 const tones = computed<Tone[]>(() =>
     props.view === 'pm'
         ? ['pm', 'pm_projected']
         : props.view === 'room'
           ? ['room']
-          : ['ticket', 'pm', 'approve', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
+          : ['ticket', 'pm', 'approve', 'purchase', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
 );
 const toneOf = (item: WorkItem): Tone => (item.kind === 'contract' ? (item.when as Tone) : item.kind);
 const toneChip: Record<Tone, string> = {
     ticket: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100',
     pm: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-100',
     approve: 'bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100',
+    purchase: 'bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-100',
     hand_out: 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-100',
     done: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
     loan: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
@@ -175,6 +188,7 @@ const toneDot: Record<Tone, string> = {
     ticket: 'bg-sky-500',
     pm: 'bg-teal-500',
     approve: 'bg-fuchsia-500',
+    purchase: 'bg-lime-500',
     hand_out: 'bg-orange-500',
     done: 'bg-green-500',
     loan: 'bg-amber-500',

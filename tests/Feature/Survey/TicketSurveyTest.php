@@ -19,14 +19,13 @@ beforeEach(function () {
     $this->acme = createCustomer(['code' => 'ACME', 'name' => 'Acme']);
     $this->client = userWithRole('customer_it', ['name' => 'Acme IT', 'customer_id' => $this->acme->id]);
 
-    // Opens a ticket for Acme and takes it to "resolved"; $closer then approves (closes) it.
-    $this->closedTicket = function ($reporter = null, $closer = null, array $attributes = []): Ticket {
+    // Opens a ticket for Acme, starts it and (unless $close is false) the technician closes it.
+    $this->closedTicket = function ($reporter = null, bool $close = true, array $attributes = []): Ticket {
         $ticket = openTicket($reporter ?? $this->helpdesk, $attributes + ['title' => 'Printer jam', 'customer_id' => $this->acme->id]);
         app(AssignTicket::class)->handle($ticket, $this->tech->id, $this->helpdesk);
         app(MoveTicket::class)->handle($ticket, 'start', $this->tech);
-        app(MoveTicket::class)->handle($ticket, 'resolve', $this->tech);
-        if ($closer !== false) {
-            app(MoveTicket::class)->handle($ticket, 'approve', $closer ?? $this->admin);
+        if ($close) {
+            app(MoveTicket::class)->handle($ticket, 'resolve', $this->tech);
         }
 
         return $ticket;
@@ -34,10 +33,10 @@ beforeEach(function () {
 });
 
 it('creates one survey when a ticket is closed, with the ticket details', function () {
-    $open = ($this->closedTicket)(closer: false);
+    $open = ($this->closedTicket)(close: false);
     expect(TicketSurvey::count())->toBe(0);
 
-    $this->actingAs($this->admin)->post("/tickets/{$open->ulid}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
+    $this->actingAs($this->tech)->post("/tickets/{$open->ulid}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
 
     $survey = TicketSurvey::sole();
     expect($survey->only(['ticket_id', 'ticket_ulid', 'ticket_no', 'ticket_title', 'customer_id', 'assignee_id', 'score', 'answered_at', 'tenant_id']))->toBe([
@@ -58,7 +57,7 @@ it('does not create surveys while the module is switched off', function () {
     $this->actingAs($this->admin)->get('/surveys')->assertNotFound();
 });
 
-it('invites the customer who reported the ticket, unless they closed it themselves', function () {
+it('invites the customer who reported the ticket', function () {
     // staff closes a ticket the customer opened: the customer gets the link
     ($this->closedTicket)(reporter: $this->client);
     Notification::assertSentTo($this->client, SurveyInvitation::class, function (SurveyInvitation $invitation) {
@@ -69,18 +68,14 @@ it('invites the customer who reported the ticket, unless they closed it themselv
     });
     Notification::assertSentToTimes($this->client, SurveyInvitation::class, 1);
 
-    // the customer closes it: the survey is on the page in front of them
-    ($this->closedTicket)(reporter: $this->client, closer: $this->client);
-    Notification::assertSentToTimes($this->client, SurveyInvitation::class, 1);
-
     // a ticket opened by staff has nobody to e-mail
     ($this->closedTicket)();
     Notification::assertNotSentTo($this->helpdesk, SurveyInvitation::class);
-    expect(TicketSurvey::count())->toBe(3);
+    expect(TicketSurvey::count())->toBe(2);
 });
 
 it('lets the customer account rate its ticket on the ticket page, once', function () {
-    $ticket = ($this->closedTicket)(reporter: $this->client, closer: $this->client);
+    $ticket = ($this->closedTicket)(reporter: $this->client);
     $url = "/tickets/{$ticket->ulid}";
 
     // a customer account answers, and never sees the public link
@@ -131,7 +126,7 @@ it('shows staff the link to send while unanswered, then the answer', function ()
         ->where('survey.score', 5)->where('survey.answered_name', 'Admin Here')->where('survey.url', null)->where('survey.qr', null));
 
     // a ticket that is not closed has no survey
-    $open = ($this->closedTicket)(closer: false);
+    $open = ($this->closedTicket)(close: false);
     $this->actingAs($this->admin)->get("/tickets/{$open->ulid}")->assertInertia(fn (Assert $page) => $page->where('survey', null));
     $this->actingAs($this->admin)->post("/tickets/{$open->ulid}/survey", ['score' => 5])->assertSessionHasErrors('score');
 });

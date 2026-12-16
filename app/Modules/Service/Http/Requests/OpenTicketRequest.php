@@ -9,6 +9,7 @@ use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Models\Ticket;
+use App\Modules\Service\Support\TitlePriority;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
@@ -41,7 +42,11 @@ class OpenTicketRequest extends FormRequest
             ]);
         }
 
-        $this->merge(['device_serial_unknown' => $this->boolean('device_serial_unknown')]);
+        $this->merge([
+            'device_serial_unknown' => $this->boolean('device_serial_unknown'),
+            // The priority (and so the SLA) comes from the title: nobody picks it.
+            'priority' => TitlePriority::of($this->input('title')),
+        ]);
     }
 
     /** Our own staff with tickets.assign; a customer account never assigns. */

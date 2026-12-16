@@ -16,6 +16,10 @@ use Illuminate\Support\Collection;
  * role for platform staff working inside A — or names the user. The superadmin working inside A
  * (full access) passes every share of A, as they pass every check inside A. Customer accounts never pass.
  *
+ * Parts and assets (CheckoutGroup::ABILITIES) are only between the companies of the checkout group:
+ * every staff member of one of them reaches the others, with no share set up; shares of them to or
+ * from anyone else do not count.
+ *
  * run() switches the tenant context to B for the callback only, so B's row level security
  * applies as usual: the callback reads B's data as B, and nothing else of B's leaks.
  * Whether the user holds the ability in A itself is the caller's check.
@@ -61,6 +65,9 @@ class ShareGateway
         $from = $this->context->id();
         if ($from === null || $user->customer_id !== null) {
             return collect();
+        }
+        if (CheckoutGroup::covers($ability)) {
+            return CheckoutGroup::sharesFrom($from);
         }
         $everyShare = $this->impersonation->actingAs($user) && $this->impersonation->fullAccess();
         $roles = $everyShare ? [] : $this->homeRoles($user);

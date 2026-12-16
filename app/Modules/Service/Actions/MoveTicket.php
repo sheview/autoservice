@@ -10,6 +10,7 @@ use App\Modules\Service\Events\TicketStatusChanged;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
+use App\Modules\Service\Support\TicketViewLink;
 use App\Modules\Service\Support\TicketWorkflow;
 use App\Modules\Survey\Actions\AnswerTicketSurvey;
 use App\Modules\Survey\Actions\CreateTicketSurvey;
@@ -27,9 +28,11 @@ use Illuminate\Validation\ValidationException;
  *     hold_minutes and moves resolve_due_at
  *   - "reject" (the fix was not good enough) clears resolved_at; the resolve clock kept running
  * $withoutWarranty: a job with no device to repair (a delivery, ResolveCheckedOutTicket) starts unchecked.
- * $rating: the customer's score, given as they close the job ("approve"), or as they sign it off on
- * the technician's phone ("resolve", QuickCloseTicket): saved with the move (Survey module). "reject"
- * clears a score given at sign-off: it was of a job that was not done.
+ *   - "resolve" closes the job (resolved_at and closed_at); "approve" / "reject" are only left for
+ *     tickets still waiting for approval from before
+ * $rating: the customer's score, given as they sign it off on the technician's phone ("resolve",
+ * QuickCloseTicket) or close a ticket left waiting ("approve"): saved with the move (Survey module).
+ * "reject" clears a score given at sign-off: it was of a job that was not done.
  */
 class MoveTicket
 {
@@ -87,7 +90,7 @@ class MoveTicket
             match ($action) {
                 'start' => $ticket->responded_at ??= $now,
                 'hold' => $ticket->on_hold_since = $now,
-                'resolve' => $ticket->resolved_at = $now,
+                'resolve' => [$ticket->resolved_at, $ticket->closed_at] = [$now, $now],
                 'approve' => $ticket->closed_at = $now,
                 'reject' => $ticket->resolved_at = null,
                 'cancel' => $ticket->cancelled_at = $now,
@@ -106,7 +109,7 @@ class MoveTicket
                 'body' => filled($comment) ? $comment : null,
             ]);
 
-            // Ask whoever confirms the fix to check it, and tell the reporter (QR form) it is done.
+            // Tell the customer (or whoever followed the job) and the reporter (QR form) it is done.
             if ($action === 'resolve') {
                 app(NotifyCustomer::class)->handle($ticket, 'done');
                 $this->notify->handle($ticket, 'resolved', $actor);
@@ -114,13 +117,13 @@ class MoveTicket
                     'no' => $ticket->ticket_no,
                     'title' => $ticket->title,
                     'actor' => $actor->name,
-                ], route('service.tickets.show', $ticket));
+                ], TicketViewLink::url($ticket));
             }
 
             // The job is closed: ask the customer how it went (Survey module), or record what they
-            // said as they closed it or signed it off.
+            // said as they signed it off.
             if ($this->modules->enabled('survey')) {
-                if ($action === 'approve' || ($action === 'resolve' && $rating !== null)) {
+                if (in_array($action, ['resolve', 'approve'], true)) {
                     $survey = $this->createSurvey->handle(
                         $ticket->only(['id', 'ulid', 'ticket_no', 'title', 'customer_id', 'assignee_id', 'reported_by']),
                         $actor,

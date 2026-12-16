@@ -12,6 +12,7 @@ use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
+use App\Modules\Service\Support\TicketViewLink;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -93,7 +94,7 @@ class OpenTicket
                 'priority' => __("ui.tickets.priorities.{$ticket->priority}"),
                 'contact' => $ticket->contact_name,
                 'actor' => $actor->name,
-            ], route('service.tickets.show', $ticket));
+            ], TicketViewLink::url($ticket));
 
             return $ticket;
         });

@@ -27,7 +27,8 @@ it('creates the sample company with every status of every workflow', function ()
     asTenant($tenant, function () {
         $statuses = fn (string $model) => $model::query()->distinct()->pluck('status')->sort()->values()->all();
 
-        expect($statuses(Ticket::class))->toEqualCanonicalizing(Ticket::STATUSES)
+        // "resolved" (waiting for approval) is only left on tickets from before closing became one step.
+        expect($statuses(Ticket::class))->toEqualCanonicalizing(array_values(array_diff(Ticket::STATUSES, [Ticket::STATUS_RESOLVED])))
             ->and($statuses(PmVisit::class))->toEqualCanonicalizing(PmVisit::STATUSES)
             ->and($statuses(PurchaseRequest::class))->toEqualCanonicalizing(PurchaseRequest::STATUSES)
             ->and($statuses(CheckoutRequest::class))->toEqualCanonicalizing(CheckoutRequest::STATUSES)

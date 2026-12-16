@@ -21,7 +21,6 @@ function closedTicketSurvey(string $title = 'Printer jam'): TicketSurvey
     foreach (['start', 'resolve'] as $move) {
         app(MoveTicket::class)->handle($ticket, $move, $tech);
     }
-    app(MoveTicket::class)->handle($ticket, 'approve', userWithRole('admin_company'));
 
     return TicketSurvey::where('ticket_id', $ticket->id)->sole();
 }

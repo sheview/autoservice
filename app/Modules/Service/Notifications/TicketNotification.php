@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Notifications;
 
 use App\Modules\Service\Models\Ticket;
+use App\Modules\Service\Support\TicketViewLink;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -35,6 +36,8 @@ class TicketNotification extends Notification
             ->greeting(__('service.mail.greeting', ['name' => $notifiable->name]))
             ->line(__("service.mail.{$this->event}.line", $replace))
             ->line(__('service.mail.ticket', $replace))
-            ->action(__('service.mail.action'), route('service.tickets.show', $this->ticket));
+            ->action(__('service.mail.action'), route('service.tickets.show', $this->ticket))
+            // The same job on a phone without signing in, read only.
+            ->line(__('service.mail.view_link', ['url' => TicketViewLink::url($this->ticket)]));
     }
 }

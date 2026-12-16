@@ -4,6 +4,7 @@ use App\Modules\Contract\Models\CustomerSite;
 use App\Modules\Identity\Models\User;
 use App\Modules\Service\Models\Holiday;
 use App\Modules\Service\Models\Ticket;
+use App\Modules\Service\Support\TitlePriority;
 use App\Modules\Tenancy\Models\Branch;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -32,8 +33,8 @@ function ticketPayload(array $overrides = []): array
         'customer_id' => test()->customer->id,
         'asset_id' => test()->asset->id,
         'contract_id' => test()->contract->id,
-        'title' => 'Switch down',
-        'priority' => 'critical',
+        // A critical title (config/sla.php): the priority comes from the title.
+        'title' => 'Switch ไม่ทำงาน / ไฟพอร์ตไม่ติด',
         'source' => 'phone',
         'description' => 'ไฟสถานะดับทั้งตู้',
         'contact_name' => 'คุณสมศรี',
@@ -111,7 +112,7 @@ it('makes staff give the customer and the contract: from the list, or why the jo
 
     // no SLA for the chosen priority on the contract: the default, in the contract's window
     $ticket->update(['status' => Ticket::STATUS_CLOSED]); // a device has one ticket at a time
-    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['priority' => 'low']));
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['title' => 'ขอตั้งค่า VLAN']));
     $low = Ticket::latest('id')->first();
     expect($low->only(['contract_id', 'service_window', 'response_minutes', 'resolve_minutes']))
         ->toBe(['contract_id' => $this->contract->id, 'service_window' => $this->contract->service_window, 'response_minutes' => 480, 'resolve_minutes' => 4320])
@@ -254,4 +255,25 @@ it('opens no second ticket for a device until the old one is closed or cancelled
         $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['title' => "After {$status}"]))->assertSessionHasNoErrors();
     }
     expect(Ticket::where('asset_id', $this->asset->id)->count())->toBe(3);
+});
+
+it('takes the priority from the title, whatever was sent, and medium for a title not on the list', function () {
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['title' => 'ขอตั้งค่า VLAN', 'priority' => 'critical']))->assertSessionHasNoErrors();
+    $ticket = Ticket::latest('id')->first();
+    expect($ticket->priority)->toBe('low');
+
+    $ticket->update(['status' => Ticket::STATUS_CLOSED]); // a device has one ticket at a time
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload(['title' => 'Something else typed by hand', 'priority' => 'critical']))->assertSessionHasNoErrors();
+    expect(Ticket::latest('id')->value('priority'))->toBe('medium');
+
+    // The form shows the priority each title gets.
+    $this->actingAs($this->helpdesk)->get('/tickets/create')->assertInertia(fn (Assert $page) => $page
+        ->where('titlePriorities.อินเทอร์เน็ตใช้งานไม่ได้', 'critical')
+        ->where('defaultPriority', 'medium'));
+});
+
+it('lists only titles of the picker in the priorities of config/sla.php', function () {
+    $presets = collect(__('ui.tickets.title_presets'))->flatMap(fn (array $group) => $group['items'])->all();
+
+    expect(array_diff(array_keys(TitlePriority::map()), $presets))->toBe([]);
 });

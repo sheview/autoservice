@@ -719,11 +719,11 @@ class SampleCompanySeeder extends Seeder
             [2, 'SW', 'พอร์ตสวิตช์ 12-16 ไม่ทำงาน', 'critical', 'phone', 2, ['assign', 'start']],
             [3, 'SV', 'ไฟแจ้งเตือนสีส้มที่เซิร์ฟเวอร์ ดิสก์ช่อง 3', 'high', 'portal', 3, ['assign', 'start', 'hold']],
             [1, 'UPS', 'UPS ส่งเสียงเตือนเป็นระยะ', 'medium', 'phone', 4, ['assign', 'start', 'resolve']],
-            [0, 'SW', 'ลูกค้าแจ้ง Internet ช้าทั้งชั้น', 'high', 'email', 5, ['assign', 'start', 'resolve', 'reject']],
-            [0, 'SV', 'เซิร์ฟเวอร์ Backup ทำงานไม่ครบ', 'critical', 'phone', 6, ['assign', 'start', 'resolve', 'approve']],
-            [1, 'PC', 'ติดตั้งโปรแกรมบัญชีเวอร์ชันใหม่', 'low', 'walk_in', 9, ['assign', 'start', 'resolve', 'approve']],
-            [2, 'UPS', 'UPS ไม่จ่ายไฟเมื่อไฟดับ', 'high', 'phone', 14, ['assign', 'start', 'hold', 'start', 'resolve', 'approve']],
-            [3, 'AP', 'ขอย้ายจุด Access Point ห้องประชุม', 'low', 'portal', 21, ['assign', 'start', 'resolve', 'approve']],
+            [0, 'SW', 'ลูกค้าแจ้ง Internet ช้าทั้งชั้น', 'high', 'email', 5, ['assign', 'start', 'hold', 'start']],
+            [0, 'SV', 'เซิร์ฟเวอร์ Backup ทำงานไม่ครบ', 'critical', 'phone', 6, ['assign', 'start', 'resolve']],
+            [1, 'PC', 'ติดตั้งโปรแกรมบัญชีเวอร์ชันใหม่', 'low', 'walk_in', 9, ['assign', 'start', 'resolve']],
+            [2, 'UPS', 'UPS ไม่จ่ายไฟเมื่อไฟดับ', 'high', 'phone', 14, ['assign', 'start', 'hold', 'start', 'resolve']],
+            [3, 'AP', 'ขอย้ายจุด Access Point ห้องประชุม', 'low', 'portal', 21, ['assign', 'start', 'resolve']],
             [3, 'PC', 'ลูกค้าแจ้งซ้ำกับใบงานเดิม', 'medium', 'phone', 7, ['cancel']],
         ];
 

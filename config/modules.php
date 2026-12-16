@@ -59,7 +59,6 @@ return [
         ['group' => 'stock', 'title' => 'nav.stock_movements', 'route' => 'inventory.movements.index', 'icon' => 'arrow-left-right', 'permission' => 'stock-movements.view', 'module' => 'inventory', 'staff' => true],
         ['group' => 'stock', 'title' => 'nav.purchase_requests', 'route' => 'inventory.purchase-requests.index', 'icon' => 'shopping-cart', 'permission' => 'purchase-requests.view', 'module' => 'inventory', 'staff' => true],
         // Parts and assets other companies share with this one (Platform\CrossTenant).
-        ['group' => 'stock', 'title' => 'nav.shared_search', 'route' => 'platform.shared-search', 'icon' => 'scan-search', 'permission' => ['parts.view', 'assets.view'], 'shared' => ['parts.view', 'assets.view'], 'staff' => true, 'company' => true],
 
         // Issuing parts and lending assets: one page, narrowed to parts or assets by its own tabs.
         ['group' => 'checkouts', 'title' => 'nav.checkouts', 'route' => 'asset.requests.index', 'icon' => 'hand-helping', 'permission' => 'asset-checkouts.view', 'module' => 'asset', 'staff' => true],

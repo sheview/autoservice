@@ -19,7 +19,7 @@ beforeEach(function () {
     $this->acme = createCustomer(['name' => 'Acme']);
     $this->beta = createCustomer(['name' => 'Beta']);
 
-    // Opens a ticket at $at and walks it along $moves (assign, start, resolve, approve, cancel), an hour apart.
+    // Opens a ticket at $at and walks it along $moves (assign, start, resolve = close, cancel), an hour apart.
     $this->ticket = function (string $at, array $moves = [], array $attributes = []) {
         $this->travelTo($at);
         $ticket = openTicket($this->helpdesk, $attributes + ['customer_id' => $this->acme->id]);
@@ -28,7 +28,6 @@ beforeEach(function () {
             match ($move) {
                 'assign' => app(AssignTicket::class)->handle($ticket, $this->tech->id, $this->helpdesk),
                 'start', 'resolve' => app(MoveTicket::class)->handle($ticket, $move, $this->tech),
-                'approve' => app(MoveTicket::class)->handle($ticket, 'approve', $this->admin),
                 'cancel' => app(MoveTicket::class)->handle($ticket, 'cancel', $this->helpdesk, 'duplicate'),
             };
         }
@@ -52,7 +51,6 @@ it('sums up tickets, customers, technicians, parts and surveys of the period', f
     $this->actingAs($this->tech)->post("/tickets/{$closed->ulid}/parts/return", ['part_id' => $ram->id, 'quantity' => 1]);
     $this->travelTo('2026-06-02 12:00');
     app(MoveTicket::class)->handle($closed, 'resolve', $this->tech);
-    app(MoveTicket::class)->handle($closed, 'approve', $this->admin);
     $this->actingAs($this->admin)->post("/tickets/{$closed->ulid}/survey", ['score' => 4]);
     $this->travelTo('2026-06-20 10:00');
 
@@ -118,7 +116,7 @@ it('counts SLA results, PM rounds and assets', function () {
     $contract->contractAssets()->create(['asset_id' => $asset->id]);
 
     // started after 2 hours (response breached), resolved after 3 (resolve breached); closed, so the device may get a new ticket
-    ($this->ticket)('2026-06-03 09:00', ['assign', 'start', 'resolve', 'approve'], ['asset_id' => $asset->id, 'contract_id' => $contract->id]);
+    ($this->ticket)('2026-06-03 09:00', ['assign', 'start', 'resolve'], ['asset_id' => $asset->id, 'contract_id' => $contract->id]);
     // opened 30 minutes ago: both clocks still running
     ($this->ticket)('2026-06-20 09:30', [], ['asset_id' => $asset->id, 'contract_id' => $contract->id]);
 
@@ -230,7 +228,6 @@ it('exports the report of the period as an Excel workbook', function () {
     $ram = createPart(['code' => 'RAM', 'name' => 'Memory', 'unit_cost' => 50000], stock: 4);
     issueToTicket($closed, $ram, 1, $this->tech);
     app(MoveTicket::class)->handle($closed, 'resolve', $this->tech);
-    app(MoveTicket::class)->handle($closed, 'approve', $this->admin);
 
     $response = $this->actingAs($this->admin)->get('/reports/export?from=2026-06-01&to=2026-06-30')->assertOk();
     expect($response->headers->get('content-disposition'))->toContain('report-2026-06-01-2026-06-30.xlsx');

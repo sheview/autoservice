@@ -368,11 +368,11 @@ class DemoSeeder extends Seeder
             [['assign', 'start'], 1], [['assign', 'start'], 4],
             [['assign', 'start', 'hold'], 3],
             [['assign', 'start', 'resolve'], 2],
-            [['assign', 'start', 'resolve', 'approve'], 5], [['assign', 'start', 'resolve', 'approve'], 8],
-            [['assign', 'start', 'resolve', 'approve'], 9],
+            [['assign', 'start', 'resolve'], 5], [['assign', 'start', 'resolve'], 8],
+            [['assign', 'start', 'resolve'], 9],
             [['cancel'], 6],
             // Older, finished work, so the home page charts have months and years to show.
-            ...array_map(fn (int $daysAgo) => [['assign', 'start', 'resolve', 'approve'], $daysAgo], [24, 41, 58, 77, 103, 131, 165, 198, 240, 290, 350, 420, 510, 640]),
+            ...array_map(fn (int $daysAgo) => [['assign', 'start', 'resolve'], $daysAgo], [24, 41, 58, 77, 103, 131, 165, 198, 240, 290, 350, 420, 510, 640]),
         ];
 
         // Demo tickets must not e-mail anyone when the queue worker starts.

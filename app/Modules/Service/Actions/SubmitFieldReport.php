@@ -6,6 +6,7 @@ use App\Modules\Platform\Actions\SendAlert;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Models\TicketFieldLink;
+use App\Modules\Service\Support\TicketViewLink;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -122,7 +123,7 @@ class SubmitFieldReport
             'no' => $ticket->ticket_no,
             'title' => $ticket->title,
             'actor' => $by,
-        ], route('service.tickets.show', $ticket));
+        ], TicketViewLink::url($ticket));
 
         return $ticket;
     }

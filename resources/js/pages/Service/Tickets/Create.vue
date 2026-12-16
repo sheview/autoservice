@@ -3,6 +3,7 @@ import AttachmentPicker from '@/components/AttachmentPicker.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import ListThumb from '@/components/ListThumb.vue';
+import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketTitlePicker from '@/components/TicketTitlePicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,7 +59,9 @@ const props = defineProps<{
     sites: string[];
     // Why a job is outside any contract (Ticket::OUTSIDE_CONTRACT).
     outsideTypes: string[];
-    priorities: string[];
+    // The priority each listed title gets (config/sla.php); any other title gets defaultPriority.
+    titlePriorities: Record<string, string>;
+    defaultPriority: string;
     sources: string[];
 }>();
 
@@ -76,7 +79,6 @@ const form = useForm({
     contract_ref: '',
     title: '',
     description: '',
-    priority: 'medium',
     source: 'phone',
     contact_name: '',
     contact_phone: '',
@@ -211,7 +213,9 @@ const assigneeChoice = computed({
         form.assignee_role = value.startsWith('role:') ? value.slice(5) : null;
     },
 });
-const sla = computed(() => contract.value?.slas[form.priority] ?? null);
+// The priority comes from the title (the server sets it the same way): shown, not picked.
+const priority = computed(() => props.titlePriorities[form.title.trim()] ?? props.defaultPriority);
+const sla = computed(() => contract.value?.slas[priority.value] ?? null);
 const hours = (minutes: number) => t('contracts.hours', { hours: minutes / 60 });
 
 // "In the system" with nothing picked from the list (a code or serial that matched nothing): say so
@@ -417,12 +421,11 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </div>
 
                     <div class="grid content-start gap-2">
-                        <Label for="priority" required>{{ t('tickets.priority') }}</Label>
-                        <select id="priority" v-model="form.priority" :class="selectClass">
-                            <option v-for="priority in priorities" :key="priority" :value="priority">
-                                {{ t(`tickets.priorities.${priority}`) }}
-                            </option>
-                        </select>
+                        <Label>{{ t('tickets.priority') }}</Label>
+                        <div class="flex h-9 items-center gap-2">
+                            <TicketPriorityBadge :priority="priority" />
+                            <span class="text-xs text-muted-foreground">{{ t('tickets.priority_from_title') }}</span>
+                        </div>
                         <p v-if="contract" class="text-xs text-muted-foreground">
                             <template v-if="sla">
                                 {{ t('tickets.sla_response') }} {{ hours(sla.response_minutes) }} · {{ t('tickets.sla_resolve') }}
@@ -430,7 +433,6 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                             </template>
                             <template v-else>{{ t('tickets.sla_states.none') }}</template>
                         </p>
-                        <InputError :message="form.errors.priority" />
                     </div>
 
                     <div v-if="!customerAccount" class="grid content-start gap-2">

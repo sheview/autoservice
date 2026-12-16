@@ -45,6 +45,7 @@ use App\Modules\Service\Models\TicketFieldLink;
 use App\Modules\Service\Models\TicketRemovedPart;
 use App\Modules\Service\Support\TicketSlaState;
 use App\Modules\Service\Support\TicketWorkflow;
+use App\Modules\Service\Support\TitlePriority;
 use App\Modules\Survey\Actions\SurveyOfTicket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -164,7 +165,9 @@ class TicketController extends Controller
                 ? array_column($listSites->handle($customerId), 'name')
                 : [],
             'outsideTypes' => Ticket::OUTSIDE_CONTRACT,
-            'priorities' => Ticket::PRIORITIES,
+            // The priority each title gets (the form shows it; nobody picks it).
+            'titlePriorities' => TitlePriority::map(),
+            'defaultPriority' => TitlePriority::default(),
             'sources' => Ticket::SOURCES,
         ]);
     }
@@ -303,10 +306,11 @@ class TicketController extends Controller
                 'companies' => $user->can('update', $ticket) ? $gateway->targets($user, 'tickets.forward')->map(fn ($c) => $c->only(['id', 'name']))->values() : [],
                 'from' => $forwardedTickets->forwardedFrom($ticket->id),
             ] : null,
-            // Where to ask other companies for parts for this job (only when one shares with us).
+            // Where to ask other companies of the checkout group for parts for this job: the issue/loan
+            // form, which picks the company (only when the company is in the group).
             'askOthersUrl' => $user->customer_id === null && ($user->can('asset-checkouts.request') || $user->can('asset-checkouts.create'))
                 && ($gateway->targets($user, 'parts.request')->isNotEmpty() || $gateway->targets($user, 'assets.request')->isNotEmpty())
-                ? route('platform.shared-search', ['ticket' => $ticket->id]) : null,
+                ? route('asset.requests.create', ['ticket' => $ticket->id]) : null,
             'ipChoices' => Inertia::optional(fn () => $ipChoices->handle(
                 $request->string('ip_search')->value(),
                 $ticket->customer_id ?? 0,
@@ -407,7 +411,8 @@ class TicketController extends Controller
             'device' => $ticket->asset_id === null ? $ticket->only(UpdateTicket::DEVICE_FIELDS) : null,
             'attachments' => $this->attachments($ticket),
             'outOfContract' => $ticket->contract_id === null,
-            'priorities' => Ticket::PRIORITIES,
+            'titlePriorities' => TitlePriority::map(),
+            'defaultPriority' => TitlePriority::default(),
             'sources' => Ticket::SOURCES,
         ]);
     }

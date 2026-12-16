@@ -3,7 +3,9 @@
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Identity\Models\User;
+use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Service\Actions\AssignTicket;
+use App\Modules\Service\Actions\MyOpenWorkCounts;
 use App\Modules\Service\Models\PersonalEvent;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\PermissionRegistrar;
@@ -238,4 +240,49 @@ it('never shows another company\'s requests to approve', function () {
 
     $this->actingAs($buyer)->get('/my-work')->assertInertia(fn (Assert $page) => $page
         ->where('todo', fn ($todo) => collect($todo)->where('kind', 'approve')->isEmpty()));
+});
+
+it('puts purchase requests on the my work of whoever decides on them, then of purchasing to order, receive and register', function () {
+    $buyer = userWithRole('purchasing', ['name' => 'Buyer One']);
+    $admin = userWithRole('admin_company');
+    $this->actingAs($this->tech)->post('/purchase-requests', [
+        'purpose' => 'delivery', 'for_internal' => true, 'item_name' => 'Switch 24 port', 'quantity' => 2, 'unit' => 'ตัว',
+        'unit_price' => '5000', 'links' => ['https://shop.example.com/switch'], 'reason' => 'Replace', 'needed_by' => '2026-06-20',
+    ])->assertSessionHasNoErrors();
+    $pr = PurchaseRequest::sole();
+    $item = fn (User $user) => collect($this->actingAs($user)->get('/my-work')->assertOk()->viewData('page')['props']['todo'])
+        ->firstWhere('key', "purchase-{$pr->id}");
+
+    // Waiting for a decision: the approver's, not yet purchasing's, never the requester's.
+    expect($item($admin))->toMatchArray(['kind' => 'purchase', 'when' => 'purchase_approve', 'date' => '2026-06-20', 'overdue' => false])
+        ->and($item($admin)['title'])->toContain($pr->pr_no, 'Switch 24 port × 2')
+        ->and($item($buyer))->toBeNull()
+        ->and($item($this->tech))->toBeNull();
+
+    $this->actingAs($admin)->post("/purchase-requests/{$pr->ulid}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
+    expect($item($buyer)['when'])->toBe('purchase_order');
+
+    $this->actingAs($buyer)->post("/purchase-requests/{$pr->ulid}/move", ['action' => 'order'])->assertSessionHasNoErrors();
+    expect($item($buyer)['when'])->toBe('purchase_receive');
+
+    // Counted after the purchase requests item of the sidebar too.
+    expect(app(MyOpenWorkCounts::class)->handle($buyer))->toHaveKey('inventory.purchase-requests.index', 1);
+
+    // Delivered and put into stock: nothing left to do.
+    $this->actingAs($buyer)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'item_kind' => 'part'])->assertSessionHasNoErrors();
+    expect($item($buyer))->toBeNull();
+});
+
+it('never shows another company\'s purchase requests on my work', function () {
+    $buyer = userWithRole('purchasing');
+    asTenant(createTenant('other'), function () {
+        $tech = userWithRole('technician');
+        PurchaseRequest::create([
+            'pr_no' => 'PR-THEIRS', 'status' => 'approved', 'item_name' => 'Theirs', 'quantity' => 1, 'unit' => 'ชิ้น', 'requested_by' => $tech->id,
+            'requested_by_name' => 'Them', 'purpose' => 'delivery', 'for_internal' => true,
+        ]);
+    });
+
+    $this->actingAs($buyer)->get('/my-work')->assertInertia(fn (Assert $page) => $page
+        ->where('todo', fn ($todo) => collect($todo)->where('kind', 'purchase')->isEmpty()));
 });

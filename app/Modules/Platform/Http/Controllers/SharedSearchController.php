@@ -11,61 +11,65 @@ use App\Modules\Platform\CrossTenant\ShareGateway;
 use App\Modules\Platform\Models\TenantShare;
 use App\Modules\Service\Actions\TicketsForCheckout;
 use App\Modules\Tenancy\Models\Tenant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
 
 /**
- * Parts and assets of other companies that share them with the user's company: seen, and asked
- * for on an issue/loan request made in that company (SharedRequests), for a ticket of ours.
+ * Issuing and lending between the companies of the checkout group (CheckoutGroup), from the
+ * issue/loan form: what another company of the group has (items(), in the shape of the form's own
+ * picker) and the request made in that company (store(), SharedRequests), which its approver
+ * decides on and its store hands out and takes back into its own stock.
  * Seeing needs the same view permission here; asking needs asset-checkouts.request (or create) here.
  */
 class SharedSearchController extends Controller
 {
-    private const KINDS = ['parts' => 'parts.view', 'assets' => 'assets.view'];
-
-    private const REQUEST = ['parts' => 'parts.request', 'assets' => 'assets.request'];
-
-    public function __invoke(Request $request, ShareGateway $gateway, SharedPartSearch $parts, SharedAssetSearch $assets, SharedRequests $sharedRequests, TicketsForCheckout $tickets): Response
+    /** Parts and assets of company `company` for the form's picker (?q=). */
+    public function items(Request $request, ShareGateway $gateway, SharedPartSearch $parts, SharedAssetSearch $assets): JsonResponse
     {
+        abort_unless($this->mayAsk($request), 403);
         $user = $request->user();
-        $kinds = array_keys(array_filter(self::KINDS, fn (string $ability) => $user->can($ability)));
-        abort_if($kinds === [] || $user->customer_id !== null, 403);
+        $search = $request->string('q')->trim()->value();
+        $target = Tenant::query()->where('is_platform', false)->find($request->integer('company'));
+        abort_if($target === null, 404);
 
-        $kind = in_array($request->input('kind'), $kinds, true) ? $request->input('kind') : $kinds[0];
-        $ability = self::KINDS[$kind];
-        $companies = $gateway->targets($user, $ability);
-        $search = $request->string('search')->trim()->value();
-        $chosen = $request->integer('company') ? $companies->firstWhere('id', $request->integer('company')) : null;
+        $read = fn (string $ability, callable $rows) => $user->can(str_replace('.request', '.view', $ability)) && $gateway->targets($user, $ability)->contains('id', $target->id)
+            ? $gateway->run($user, $target, $ability, $rows)
+            : [];
 
-        // Each company is read inside itself; a search with no company goes through all of them.
-        $results = ($search === '' && ! $chosen) ? [] : ($chosen ? collect([$chosen]) : $companies)
-            ->map(fn (Tenant $company) => [
-                'company_id' => $company->id,
-                'company' => $company->name,
-                'rows' => $gateway->run($user, $company, $ability, fn (TenantShare $share) => $kind === 'parts'
-                    ? $parts->handle($search)
-                    : $assets->handle($search, array_map('intval', $share->branch_ids))),
-            ])
-            ->filter(fn (array $group) => $group['rows'] !== [])
-            ->values()
-            ->all();
-
-        $mayAsk = $this->mayAsk($request);
-
-        return Inertia::render('Platform/SharedSearch', [
-            'filters' => ['kind' => $kind, 'company' => $chosen?->id, 'search' => $search, 'ticket' => $request->integer('ticket') ?: null],
-            'kinds' => $kinds,
-            'companies' => $companies->map(fn (Tenant $company) => $company->only(['id', 'name']))->values(),
-            'results' => $results,
-            // The companies that let us ask for this kind of thing.
-            'requestable' => $mayAsk ? $gateway->targets($user, self::REQUEST[$kind])->pluck('id')->values() : [],
-            'myRequests' => $sharedRequests->madeBy($user),
-            // Opened from a ticket (?ticket=id): the request is for it.
-            'presetTicket' => $mayAsk && $request->integer('ticket') ? ($tickets->handle($user, [$request->integer('ticket')])[$request->integer('ticket')] ?? null) : null,
+        return response()->json([
+            'assets' => collect($read('assets.request', fn (TenantShare $share) => $assets->handle($search, array_map('intval', $share->branch_ids))))
+                ->map(fn (array $asset) => [
+                    'item_type' => CheckoutItem::TYPE_ASSET,
+                    'asset_id' => $asset['id'],
+                    'asset_ulid' => null,
+                    'part_id' => null,
+                    'code' => $asset['asset_code'],
+                    'name' => $asset['name'],
+                    'detail' => collect([$asset['brand'], $asset['model'], $asset['serial_number']])->filter()->implode(' · '),
+                    'unit' => $asset['unit'],
+                    'lot' => (int) $asset['quantity'] > 1,
+                    'available' => $asset['available'],
+                    'photo' => null,
+                    'category' => $asset['category'],
+                ])->values(),
+            'parts' => collect($read('parts.request', fn () => $parts->handle($search)))
+                ->map(fn (array $part) => [
+                    'item_type' => CheckoutItem::TYPE_PART,
+                    'asset_id' => null,
+                    'asset_ulid' => null,
+                    'part_id' => $part['id'],
+                    'code' => $part['code'],
+                    'name' => $part['name'],
+                    'detail' => $part['part_number'],
+                    'unit' => $part['unit'],
+                    'lot' => true,
+                    'available' => $part['qty_on_hand'],
+                    'photo' => null,
+                    'category' => null,
+                ])->values(),
         ]);
     }
 
@@ -115,7 +119,7 @@ class SharedSearchController extends Controller
             ], $data['items']),
         ]);
 
-        return back()->with('success', __('platform.shares.requested', ['no' => $link->target_label, 'company' => $target->name]));
+        return to_route('asset.requests.index')->with('success', __('platform.shares.requested', ['no' => $link->target_label, 'company' => $target->name]));
     }
 
     /** Asking others for things takes the right to ask for them here. */

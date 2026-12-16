@@ -10,6 +10,7 @@ use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Contract\Actions\ContractMilestones;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
+use App\Modules\Inventory\Actions\PurchasesToHandle;
 use App\Modules\Maintenance\Actions\MyPmWork;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Models\PersonalEvent;
@@ -20,7 +21,7 @@ use Carbon\CarbonImmutable;
  * A person's "my work": the tickets they are assigned (on their appointment day, else when the
  * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back,
  * the issue/loan requests waiting for a decision (whoever may approve, e.g. purchasing) and, once approved, to hand out (the approver),
- * their own appointments, and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what
+ * the purchase requests waiting on them (to approve; to order, receive and register for purchasing), their own appointments, and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what
  * is still open (overdue / today / this week / later); plus the requests they decided on that are finished ("done").
  * Dates are days in the app's time zone (Y-m-d), so the page needs no time zone sums.
  */
@@ -133,6 +134,23 @@ class MyWork
             ])
             : collect();
 
+        // Purchase requests waiting on them: to decide on (approvers), to order / receive / register (purchasing).
+        $purchases = $this->modules->enabled('inventory')
+            ? collect(app(PurchasesToHandle::class)->handle($user))->map(fn (array $request) => [
+                'key' => "purchase-{$request['id']}",
+                'kind' => 'purchase',
+                'title' => "{$request['pr_no']} {$request['title']}",
+                'date' => $request['date'],
+                'time' => null,
+                'when' => "purchase_{$request['step']}",
+                'status' => null,
+                'priority' => null,
+                'open' => true,
+                'overdue' => $request['needed'] && $request['date'] < $today->toDateString(),
+                'href' => route('inventory.purchase-requests.show', $request['ulid']),
+            ])
+            : collect();
+
         // Only the owner's: personal events are never read for anyone else.
         $personal = PersonalEvent::query()
             ->where('user_id', $user->id)
@@ -196,7 +214,7 @@ class MyWork
             ])
             : collect();
 
-        $all = $tickets->concat($pm)->concat($toApprove)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
+        $all = $tickets->concat($pm)->concat($toApprove)->concat($purchases)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
 
         // Finished requests they decided on: a list of their own, to look back on (not on the calendar).
         $done = $this->modules->enabled('asset')

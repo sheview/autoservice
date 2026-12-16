@@ -100,8 +100,6 @@ it('lets a central technician work on tickets without being the assignee', funct
     $this->actingAs($this->centralTech)->get($url)->assertInertia(fn (Assert $page) => $page
         ->where('actions', ['start'])->where('assignees', null)->where('can.update', true));
     $this->actingAs($this->centralTech)->post("{$url}/move", ['action' => 'start'])->assertSessionHasNoErrors();
-    $this->actingAs($this->centralTech)->post("{$url}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
-    expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_RESOLVED);
 
     // a technician, central or not, does not dispatch
     $this->actingAs($this->centralTech)->post("{$url}/assign", ['assignee_id' => $this->localTech->id])->assertForbidden();
@@ -118,8 +116,8 @@ it('lets a central technician work on tickets without being the assignee', funct
         ->and(CheckoutRequest::where('ticket_id', $this->ticket->id)->value('status'))->toBe(CheckoutRequest::STATUS_PENDING);
     $this->actingAs($this->centralTech)->post("/parts/{$part->id}/movements", ['type' => 'receive', 'quantity' => 5])->assertForbidden();
 
-    // and closes the resolved job (tickets.close)
-    $this->actingAs($this->centralTech)->post("{$url}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
+    // and closes the job
+    $this->actingAs($this->centralTech)->post("{$url}/move", ['action' => 'resolve'])->assertSessionHasNoErrors();
     expect($this->ticket->fresh()->status)->toBe(Ticket::STATUS_CLOSED);
 });
 

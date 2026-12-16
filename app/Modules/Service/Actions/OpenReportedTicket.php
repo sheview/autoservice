@@ -8,6 +8,7 @@ use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Platform\Actions\SendAlert;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
+use App\Modules\Service\Support\TicketViewLink;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -89,7 +90,7 @@ class OpenReportedTicket
                 'symptoms' => $symptoms,
                 'reporter' => $data['name'],
                 'contact' => collect([$data['phone'] ?? null, $data['email'] ?? null])->filter()->implode(' / '),
-            ], route('service.tickets.show', $ticket));
+            ], TicketViewLink::url($ticket));
 
             app(NotifyCustomer::class)->handle($ticket, 'received');
 

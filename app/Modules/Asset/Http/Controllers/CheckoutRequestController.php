@@ -39,6 +39,7 @@ use App\Modules\Inventory\Actions\PartsForCheckout;
 use App\Modules\Inventory\Actions\PurchaseIssueLines;
 use App\Modules\Inventory\Actions\PurchaseRequestLabels;
 use App\Modules\Platform\CrossTenant\SharedRequests;
+use App\Modules\Platform\CrossTenant\ShareGateway;
 use App\Modules\Platform\Support\ItemPurpose;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\PartsApprovalsOfTickets;
@@ -79,6 +80,8 @@ class CheckoutRequestController extends Controller
 
         return Inertia::render('Asset/Requests/Index', [
             'filters' => $filters,
+            // Asked of other companies of the checkout group (made there), as they stand.
+            'otherRequests' => $user->customer_id === null ? app(SharedRequests::class)->madeBy($user) : [],
             'requests' => $lineTab ? null : $search->handle($user, $filters)->paginate(20)->withQueryString()
                 ->through(fn (CheckoutRequest $row) => RequestRow::of($row)),
             'lines' => $lineTab ? $this->linesPage($lines->handle($user, $filters)->paginate(30)->withQueryString()) : null,
@@ -125,6 +128,8 @@ class CheckoutRequestController extends Controller
         return Inertia::render('Asset/Requests/Form', [
             'request' => null,
             ...$this->formProps($request, $purchase['contract_id'] ?? null),
+            // Other companies of the checkout group to ask instead (the request is made there).
+            'companies' => $this->otherCompanies($user),
             'firstItem' => $first,
             'ticket' => $ticket,
             'purchase' => $purchase,
@@ -518,6 +523,35 @@ class CheckoutRequestController extends Controller
     }
 
     /** @return array<string, mixed> */
+    /**
+     * The other companies of the checkout group the user may ask for parts or assets
+     * (Platform\CrossTenant\CheckoutGroup), with what may be asked of each.
+     *
+     * @return list<array{id: int, name: string, parts: bool, assets: bool}>
+     */
+    private function otherCompanies(User $user): array
+    {
+        if ($user->customer_id !== null || ! ($user->can('asset-checkouts.request') || $user->can('asset-checkouts.create'))) {
+            return [];
+        }
+        $gateway = app(ShareGateway::class);
+        $parts = $this->modules->enabled('inventory') && $user->can('parts.view') ? $gateway->targets($user, 'parts.request')->pluck('id')->all() : [];
+        $assets = $user->can('assets.view') ? $gateway->targets($user, 'assets.request')->pluck('id')->all() : [];
+
+        return $gateway->targets($user, 'parts.request')->concat($gateway->targets($user, 'assets.request'))
+            ->unique('id')
+            ->filter(fn ($company) => in_array($company->id, $parts, true) || in_array($company->id, $assets, true))
+            ->sortBy('name')
+            ->map(fn ($company) => [
+                'id' => $company->id,
+                'name' => $company->name,
+                'parts' => in_array($company->id, $parts, true),
+                'assets' => in_array($company->id, $assets, true),
+            ])
+            ->values()
+            ->all();
+    }
+
     private function formProps(Request $request, ?int $contractId = null): array
     {
         $user = $request->user();

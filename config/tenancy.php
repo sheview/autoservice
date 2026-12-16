@@ -16,4 +16,13 @@ return [
     */
     'public_links' => env('TENANCY_PUBLIC_LINKS', 'path'),
 
+    /*
+    | The companies (by company code) that issue and lend parts and assets to one another
+    | (Platform\CrossTenant\CheckoutGroup): their staff pick one of them on the issue/loan form and
+    | the request is made in that company, which approves it, hands it out and takes it back into
+    | its own stock. No other company sees or asks for another's parts and assets.
+    | e.g. CHECKOUT_GROUP_COMPANIES=001,002,004
+    */
+    'checkout_group' => array_values(array_filter(array_map('trim', explode(',', (string) env('CHECKOUT_GROUP_COMPANIES', ''))))),
+
 ];

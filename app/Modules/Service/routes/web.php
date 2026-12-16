@@ -14,6 +14,7 @@ use App\Modules\Service\Http\Controllers\TicketFieldLinkController;
 use App\Modules\Service\Http\Controllers\TicketPartController;
 use App\Modules\Service\Http\Controllers\TicketPrintController;
 use App\Modules\Service\Http\Controllers\TicketSurveyController;
+use App\Modules\Service\Http\Controllers\TicketViewController;
 use App\Modules\Service\Http\Controllers\TrackController;
 use App\Modules\Service\Http\Controllers\TrackTokenController;
 use Illuminate\Support\Facades\Route;
@@ -95,6 +96,10 @@ Route::get('job/{token}/print', [FieldLinkController::class, 'printOnHost'])->mi
 Route::get('t/{code}/job/{token}/print', [FieldLinkController::class, 'printOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.print.path');
 Route::get('job/{token}/claim-form', [FieldLinkController::class, 'claimFormOnHost'])->middleware('throttle:track-link')->name('service.field-link.claim-form');
 Route::get('t/{code}/job/{token}/claim-form', [FieldLinkController::class, 'claimFormOnPath'])->where('code', '[0-9]{1,10}')->middleware('throttle:track-link')->name('service.field-link.claim-form.path');
+
+// A ticket read-only from the link in an alert (LINE, Telegram, e-mail), without signing in.
+Route::get('view/{ticket}/{signature}', [TicketViewController::class, 'showOnHost'])->where(['ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}'])->middleware('throttle:track-link')->name('service.ticket-view');
+Route::get('t/{code}/view/{ticket}/{signature}', [TicketViewController::class, 'showOnPath'])->where(['code' => '[0-9]{1,10}', 'ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}'])->middleware('throttle:track-link')->name('service.ticket-view.path');
 
 // Track my repair: public, no sign-in (TrackController finds the company); limited against guessing.
 Route::get('track', TrackController::class)->middleware('throttle:track')->name('service.track');

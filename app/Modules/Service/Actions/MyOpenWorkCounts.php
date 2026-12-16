@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
  *   service.my-work          the "to do" list of "my work" as it opens (this month), without own appointments
  *   service.tickets.index    tickets given to them (or to one of their roles, not taken yet) still open
  *   asset.requests.index     issue/loan requests to approve, to hand out or to give back, and their own not finished yet
+ *   inventory.purchase-requests.index  purchase requests waiting on them (to approve, order, receive, register)
  *
  * Staff only; a customer account gets none. A count of 0 is left out.
  */
@@ -46,6 +47,7 @@ class MyOpenWorkCounts
             'service.my-work' => $todo->count(),
             'service.tickets.index' => $todo->where('kind', 'ticket')->count(),
             'asset.requests.index' => $checkouts,
+            'inventory.purchase-requests.index' => $todo->where('kind', 'purchase')->count(),
         ]);
     }
 }
