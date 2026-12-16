@@ -77,14 +77,18 @@ class CheckoutRequestController extends Controller
 
         $filters = SearchCheckoutRequests::filtersFrom($request);
         $lineTab = in_array($filters['tab'], SearchCheckoutRequests::LINE_TABS, true);
+        $sharedTab = $filters['tab'] === SearchCheckoutRequests::SHARED_TAB;
+        // Asked of other companies of the checkout group (issue/loan, and purchases of the central
+        // purchaser), as they stand: approvers see everyone's of the company, others their own.
+        $others = $user->customer_id === null ? app(SharedRequests::class)->madeHere($can['approve'] ? null : $user->id) : [];
+        $open = array_values(array_filter($others, fn (array $row) => ! SharedRequests::finished($row)));
 
         return Inertia::render('Asset/Requests/Index', [
             'filters' => $filters,
-            // Asked of other companies of the checkout group (made there), as they stand.
-            'otherRequests' => $user->customer_id === null ? app(SharedRequests::class)->madeBy($user) : [],
-            'requests' => $lineTab ? null : $search->handle($user, $filters)->paginate(20)->withQueryString()
+            'otherRequests' => $others,
+            'requests' => $lineTab || $sharedTab ? null : $search->handle($user, $filters)->paginate(20)->withQueryString()
                 ->through(fn (CheckoutRequest $row) => RequestRow::of($row)),
-            'lines' => $lineTab ? $this->linesPage($lines->handle($user, $filters)->paginate(30)->withQueryString()) : null,
+            'lines' => $lineTab && ! $sharedTab ? $this->linesPage($lines->handle($user, $filters)->paginate(30)->withQueryString()) : null,
             'counts' => [
                 // Not closed, rejected or cancelled (the "open" status filter of the list).
                 'open' => $search->handle($user, ['tab' => 'requests', 'status' => 'open'])->count(),
@@ -95,6 +99,13 @@ class CheckoutRequestController extends Controller
                 // Handed out and not confirmed by the receiver yet / reported as wrong.
                 'receipt_pending' => $search->handle($user, ['tab' => 'requests', 'receipt' => 'pending'])->count(),
                 'receipt_issue' => $search->handle($user, ['tab' => 'requests', 'receipt' => 'issue'])->count(),
+                // Asked of other companies of the group and not finished there: by where they stand.
+                'shared' => $others === [] ? null : [
+                    'open' => count($open),
+                    'pending' => collect($open)->filter(fn (array $row) => in_array($row['status'], ['pending'], true))->count(),
+                    'coming' => collect($open)->filter(fn (array $row) => ! in_array($row['status'], ['pending', 'fulfilled'], true))->count(),
+                    'return' => collect($open)->filter(fn (array $row) => collect($row['items'])->contains(fn (array $item) => $item['checkout_type'] === 'loan' && $item['qty_fulfilled'] > $item['qty_returned']))->count(),
+                ],
             ],
             'statuses' => CheckoutRequest::STATUSES,
             // Pieces of parts whose serial number matches the search, with their history (Inventory module).

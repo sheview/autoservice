@@ -13,7 +13,7 @@ import type { BreadcrumbItem, SharedData } from '@/types';
 import type { CheckoutItemOption, CheckoutRequestRow, CheckoutTicketOption } from '@/types/checkout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Check, CopyCheck, FileText, Paperclip, Plus, ShoppingCart, Trash2, X } from 'lucide-vue-next';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 /**
  * Writing an issue/loan request with several lines (assets and parts): saved as a draft or sent
@@ -264,7 +264,7 @@ let itemTimer: ReturnType<typeof setTimeout> | undefined;
 
 // A category narrows the search; alone, it lists what is in it.
 const itemCategory = ref<number | null>(null);
-watch([itemSearch, itemCategory], () => {
+const searchItems = () => {
     clearTimeout(itemTimer);
     if (itemSearch.value.trim() === '' && itemCategory.value === null) {
         itemResults.value = null;
@@ -280,7 +280,29 @@ watch([itemSearch, itemCategory], () => {
             searching.value = false;
         }
     }, 300);
+};
+watch([itemSearch, itemCategory], searchItems);
+
+// Nothing free here for the search: which other companies of the group have it (asked once per search).
+const elsewhere = ref<{ id: number; name: string; count: number }[]>([]);
+watch(itemResults, async (results) => {
+    elsewhere.value = [];
+    const q = itemSearch.value.trim();
+    if (!results || otherCompany.value || !(props.companies ?? []).length || q.length < 2) return;
+    if ([...results.assets, ...results.parts].some((option) => option.available > 0)) return;
+    try {
+        const found = await getJson<{ id: number; name: string; count: number }[]>(route('platform.shared-search.elsewhere', { q }));
+        if (itemSearch.value.trim() === q && !otherCompany.value) elsewhere.value = found;
+    } catch {
+        // Only a hint.
+    }
 });
+const askElsewhere = (id: number) => {
+    keepSearch = true;
+    company.value = id;
+    // The same words, now in that company.
+    nextTick(searchItems);
+};
 
 // Nothing typed: what the company asks for most, shown when the box is entered (looked up once).
 const frequent = ref<{ assets: CheckoutItemOption[]; parts: CheckoutItemOption[] } | null>(null);
@@ -315,10 +337,14 @@ const addLine = (option: CheckoutItemOption) => {
 const removeLine = (index: number) => lines.value.splice(index, 1);
 
 // Another company: its own things only, so what was picked from the other goes.
+// Chosen from "other companies of the group have it": the search goes with it.
+let keepSearch = false;
 watch(company, () => {
     lines.value = [];
     ticked.value = [];
-    itemSearch.value = '';
+    const kept = keepSearch;
+    keepSearch = false;
+    if (!kept) itemSearch.value = '';
     itemCategory.value = null;
     itemResults.value = null;
     showFrequent.value = false;
@@ -392,7 +418,8 @@ const pasteCodes = (event: ClipboardEvent) => {
 // request is saved as a draft first and the purchase is tied to it (nothing is lost).
 const purchaseUrl = (item: string) => route('inventory.purchase-requests.create', { item });
 const askPurchase = (item: string) => {
-    if (lines.value.length === 0) {
+    // The lines of another company's form are not kept here: the purchase is asked on its own.
+    if (lines.value.length === 0 || otherCompany.value) {
         router.visit(purchaseUrl(item));
         return;
     }
@@ -650,6 +677,15 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                         <Button type="button" size="sm" variant="ghost" @click="ticked = []">{{ t('requests.untick') }}</Button>
                         <span v-if="tooMany" class="text-xs text-amber-700 dark:text-amber-400">{{ t('requests.lines_full', { max: maxItems }) }}</span>
                     </div>
+                    <div
+                        v-if="!searching && elsewhere.length"
+                        class="flex flex-wrap items-center gap-2 rounded-md bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100"
+                    >
+                        <span>{{ t('requests.elsewhere', { item: itemSearch.trim() }) }}</span>
+                        <Button v-for="c in elsewhere" :key="c.id" type="button" size="sm" variant="outline" @click="askElsewhere(c.id)">
+                            {{ t('requests.elsewhere_company', { company: c.name, count: c.count }) }}
+                        </Button>
+                    </div>
                     <p v-if="searching" class="text-xs text-muted-foreground">{{ t('requests.searching') }}</p>
                     <div v-else-if="shownItems" class="max-h-96 overflow-y-auto rounded-md border">
                         <div v-if="suggesting" class="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold">
@@ -695,7 +731,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                                         {{ t('requests.available', { qty: option.available, unit: option.unit ?? '' }) }}
                                     </span>
                                     <Button
-                                        v-if="canPurchase && !otherCompany && option.available <= 0"
+                                        v-if="canPurchase && option.available <= 0"
                                         type="button"
                                         size="sm"
                                         variant="outline"

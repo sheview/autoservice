@@ -21,14 +21,15 @@ class OpenPurchaseRequests
      * @param  array<string, mixed>  $shared  what all items share (reason, needed_by, contract_id, checkout_request_id)
      * @param  list<array<string, mixed>>  $items  each item's own fields (item_name, quantity, unit, unit_price in satang, links, ...)
      * @param  list<UploadedFile>  $files  quotations, attached to every request
+     * @param  string|null  $outsideRequester  a person of another company of the group asking the central purchaser (no $actor here)
      * @return list<PurchaseRequest>
      */
-    public function handle(array $shared, array $items, User $actor, array $files = []): array
+    public function handle(array $shared, array $items, ?User $actor, array $files = [], ?string $outsideRequester = null): array
     {
         $batch = count($items) > 1 ? (string) Str::ulid() : null;
 
         return DB::transaction(fn () => array_map(
-            fn (array $item) => $this->save->handle(null, [...$shared, ...$item, 'batch' => $batch], $actor, $files),
+            fn (array $item) => $this->save->handle(null, [...$shared, ...$item, 'batch' => $batch], $actor, $files, $outsideRequester),
             $items,
         ));
     }

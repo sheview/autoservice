@@ -25,7 +25,10 @@ use Illuminate\Http\Request;
  */
 class SearchCheckoutRequests
 {
-    public const TABS = ['requests', 'approve', 'fulfill', 'backorders', 'returns'];
+    public const TABS = ['requests', 'approve', 'fulfill', 'backorders', 'returns', self::SHARED_TAB];
+
+    /** What was asked of other companies of the checkout group (not requests of this company: the page lists them apart). */
+    public const SHARED_TAB = 'shared';
 
     public const LINE_TABS = ['backorders', 'returns'];
 

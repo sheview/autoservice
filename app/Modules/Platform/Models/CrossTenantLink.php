@@ -18,6 +18,9 @@ class CrossTenantLink extends Model
 
     public const TARGET_TICKET = 'ticket';
 
+    /** A purchase request made in the central purchaser of the checkout group (SharedPurchases). */
+    public const TARGET_PURCHASE = 'purchase_request';
+
     protected $fillable = [
         'source_tenant_id', 'source_type', 'source_id', 'source_label',
         'target_tenant_id', 'target_type', 'target_id', 'target_label',

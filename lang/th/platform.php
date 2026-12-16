@@ -86,6 +86,11 @@ return [
     ],
 
     // Sharing data between companies
+    'purchases' => [
+        'for_company' => 'ขอซื้อให้ :company',
+        'project' => 'โครงการ :project',
+        'sent' => 'ส่งใบขอซื้อให้จัดซื้อกลาง :company แล้ว (:no)',
+    ],
     'shares' => [
         'fields' => [
             'abilities' => 'ข้อมูลที่แชร์',

@@ -24,26 +24,28 @@ class HandOutPurchase
     ) {}
 
     /**
+     * @param  string|null  $outsideRequester  bought by the central purchaser for a person of another company of the group:
+     *                                         handed to them by name, with no ticket of this company (the job is theirs)
      * @param  array{id: int, pr_no: string, requested_by: int|null, contract_id: int|null, checkout_request_id: int|null, ticket_id?: int|null,
      *     purpose?: string|null, purpose_other?: string|null, for_internal?: bool, customer_name?: string|null, replaced_serial?: string|null,
      *     lines: list<array{item_type: string, id: int, qty: int, unit_ids?: list<int>}>}  $purchase  from PurchaseIssueLines
      */
-    public function handle(array $purchase, User $actor): CheckoutRequest
+    public function handle(array $purchase, User $actor, ?string $outsideRequester = null): CheckoutRequest
     {
         if ($purchase['lines'] === []) {
             throw ValidationException::withMessages(['hand_out' => __('asset.requests.nothing_to_hand_out')]);
         }
         $source = $purchase['checkout_request_id'] ? CheckoutRequest::query()->find($purchase['checkout_request_id']) : null;
         $ticketId = $purchase['ticket_id'] ?? $source?->ticket_id;
-        if ($ticketId === null && collect($purchase['lines'])->contains('item_type', CheckoutItem::TYPE_PART)) {
+        if ($outsideRequester === null && $ticketId === null && collect($purchase['lines'])->contains('item_type', CheckoutItem::TYPE_PART)) {
             throw ValidationException::withMessages(['hand_out' => __('asset.requests.hand_out_needs_ticket')]);
         }
         $borrower = $purchase['requested_by'] ? User::query()->find($purchase['requested_by']) : null;
 
-        return DB::transaction(function () use ($purchase, $actor, $source, $ticketId, $borrower) {
+        return DB::transaction(function () use ($purchase, $actor, $source, $ticketId, $borrower, $outsideRequester) {
             $checkout = $this->save->handle(null, [
                 'borrower_user_id' => $borrower?->id,
-                'borrower_name' => $borrower ? null : ($source?->borrower_name ?? $actor->name),
+                'borrower_name' => $borrower ? null : ($outsideRequester ?? $source?->borrower_name ?? $actor->name),
                 'borrower_department' => $source?->borrower_department,
                 'borrower_phone' => $source?->borrower_phone,
                 'ticket_id' => $ticketId,
@@ -63,7 +65,7 @@ class HandOutPurchase
                     'customer_name' => $purchase['customer_name'] ?? null,
                     'replaced_serial' => $purchase['replaced_serial'] ?? null,
                 ])->all(),
-            ], $actor);
+            ], $actor, $outsideRequester);
 
             $checkout = $this->submit->handle($checkout, $actor);
             if ($checkout->status !== CheckoutRequest::STATUS_APPROVED) {

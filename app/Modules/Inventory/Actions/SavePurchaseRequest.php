@@ -29,10 +29,12 @@ class SavePurchaseRequest
      *     item_kind?: string|null, asset_category_id?: int|null, batch?: string|null, purpose?: string|null, purpose_other?: string|null,
      *     for_internal?: bool, customer_name?: string|null, ticket_id?: int|null, replaced_serial?: string|null, replaced_photo?: UploadedFile|null}  $data  validated; unit_price in satang
      * @param  list<UploadedFile>  $files
+     * @param  string|null  $outsideRequester  a person of another company of the group asking the central purchaser
+     *                                         to buy (Platform\CrossTenant\SharedPurchases; no $actor here)
      */
-    public function handle(?PurchaseRequest $request, array $data, User $actor, array $files = []): PurchaseRequest
+    public function handle(?PurchaseRequest $request, array $data, ?User $actor, array $files = [], ?string $outsideRequester = null): PurchaseRequest
     {
-        return DB::transaction(function () use ($request, $data, $actor, $files) {
+        return DB::transaction(function () use ($request, $data, $actor, $files, $outsideRequester) {
             $purpose = $data['purpose'] ?? null;
             $fields = [
                 ...collect($data)->only(['contract_id', 'item_name', 'description', 'quantity', 'unit', 'unit_price', 'reason', 'needed_by'])->all(),
@@ -54,14 +56,14 @@ class SavePurchaseRequest
                     ...$fields,
                     'pr_no' => $this->generateNumber->handle(),
                     'status' => PurchaseRequest::STATUS_PENDING,
-                    'requested_by' => $actor->id,
-                    'requested_by_name' => $actor->name,
+                    'requested_by' => $actor?->id,
+                    'requested_by_name' => $outsideRequester ?? $actor?->name,
                     'checkout_request_id' => $data['checkout_request_id'] ?? null,
                     // Asked for together with other items on one form (OpenPurchaseRequests).
                     'batch' => $data['batch'] ?? null,
                 ]);
-                $this->logEvent->handle($request, 'create', null, $actor);
-                PurchaseAlert::send('purchase_requested', $request, $actor->name);
+                $this->logEvent->handle($request, 'create', null, $actor, $outsideRequester);
+                PurchaseAlert::send('purchase_requested', $request, $outsideRequester ?? $actor?->name);
             } else {
                 $request->update($fields);
             }

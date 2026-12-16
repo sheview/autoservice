@@ -15,10 +15,10 @@ import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
 import type { CheckoutLineRequestRef, CheckoutLineRow, CheckoutRequestRow } from '@/types/checkout';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CalendarX, ClipboardList, HandHelping, PackageCheck, Stamp } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, Building2, CalendarX, ClipboardList, HandHelping, PackageCheck, Stamp } from 'lucide-vue-next';
 import { computed } from 'vue';
 
-type Tab = 'requests' | 'approve' | 'fulfill' | 'backorders' | 'returns';
+type Tab = 'requests' | 'approve' | 'fulfill' | 'backorders' | 'returns' | 'shared';
 
 interface Filters {
     tab: Tab;
@@ -48,6 +48,8 @@ const props = defineProps<{
         returns: number | null;
         receipt_pending: number;
         receipt_issue: number;
+        // Asked of other companies of the group, not finished there; null = none asked.
+        shared: { open: number; pending: number; coming: number; return: number } | null;
     };
     statuses: string[];
     serialHits: SerialHit[];
@@ -68,6 +70,7 @@ const tabs = computed(() =>
             { key: 'fulfill', show: props.can.fulfill, count: props.counts.fulfill },
             { key: 'backorders', show: props.can.fulfill, count: props.counts.backorders },
             { key: 'returns', show: props.can.return, count: props.counts.returns },
+            { key: 'shared', show: props.counts.shared !== null, count: props.counts.shared?.open ?? null },
         ] as { key: Tab; show: boolean; count: number | null }[]
     ).filter((tab) => tab.show),
 );
@@ -88,6 +91,7 @@ const sortBy = (column: string) => {
 };
 
 const lineTab = computed(() => props.filters.tab === 'backorders' || props.filters.tab === 'returns');
+const sharedTab = computed(() => props.filters.tab === 'shared');
 const today = new Date().toLocaleDateString('sv-SE');
 const late = (date: string | null) => date !== null && date < today;
 
@@ -117,7 +121,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
             </div>
 
             <!-- Click a figure to list those requests -->
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="grid gap-4 sm:grid-cols-2" :class="counts.shared ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
                 <StatTile
                     :label="t('requests.stats.open')"
                     :value="counts.open"
@@ -150,6 +154,16 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                     :alert="counts.returns > 0"
                     :href="route('asset.requests.index', { tab: 'returns', overdue: 1 })"
                 />
+                <StatTile
+                    v-if="counts.shared"
+                    :label="t('requests.stats.shared')"
+                    :value="counts.shared.open"
+                    :icon="Building2"
+                    tone="teal"
+                    :alert="counts.shared.return > 0"
+                    :hint="t('requests.stats.shared_detail', counts.shared)"
+                    :href="route('asset.requests.index', { tab: 'shared' })"
+                />
             </div>
 
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
@@ -163,7 +177,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
 
             <!-- What kind of line: all / parts issued / assets lent (returns are assets only) -->
             <div
-                v-if="filters.tab !== 'returns'"
+                v-if="filters.tab !== 'returns' && !sharedTab"
                 class="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1"
                 role="group"
                 :aria-label="t('requests.kinds_label')"
@@ -204,7 +218,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                 </button>
             </nav>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div v-if="!sharedTab" class="flex flex-wrap items-center gap-3">
                 <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('requests.search_placeholder')" />
                 <select v-if="filters.tab === 'requests'" v-model="filters.status" :class="selectClass" :aria-label="t('requests.status')">
                     <option value="open">{{ t('requests.status_filters.open') }}</option>
@@ -361,9 +375,12 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                 <Pagination :paginator="lines" />
             </template>
 
-            <section v-if="otherRequests.length" class="space-y-2">
-                <h3 class="font-semibold">{{ t('requests.other_companies') }}</h3>
-                <SharedRequestList :requests="otherRequests" show-ticket />
+            <section v-if="sharedTab" class="space-y-2">
+                <p class="text-sm text-muted-foreground">
+                    {{ can.approve ? t('requests.other_companies_everyone') : t('requests.other_companies_mine') }}
+                </p>
+                <SharedRequestList v-if="otherRequests.length" :requests="otherRequests" show-ticket />
+                <p v-else class="rounded-md border px-4 py-8 text-center text-sm text-muted-foreground">{{ t('requests.other_companies_none') }}</p>
             </section>
         </div>
     </AppLayout>

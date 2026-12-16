@@ -7,6 +7,8 @@ use App\Modules\Asset\Actions\OpenOutsideCheckoutRequest;
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Identity\Models\User;
+use App\Modules\Inventory\Actions\PurchaseRequestStatuses;
+use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Platform\Models\CrossTenantLink;
 use App\Modules\Platform\Models\TenantShare;
 use App\Modules\Tenancy\Models\Tenant;
@@ -25,6 +27,9 @@ class SharedRequests
 {
     /** A request in these is done with: nothing more will come of it. */
     public const FINISHED = [CheckoutRequest::STATUS_CLOSED, CheckoutRequest::STATUS_REJECTED, CheckoutRequest::STATUS_CANCELLED];
+
+    /** A purchase in these is done with: handed over, or not bought. */
+    public const PURCHASE_FINISHED = [PurchaseRequest::STATUS_ISSUED, PurchaseRequest::STATUS_REJECTED, PurchaseRequest::STATUS_CANCELLED];
 
     public function __construct(
         private ShareGateway $gateway,
@@ -81,6 +86,7 @@ class SharedRequests
             ->where('source_tenant_id', $this->context->id())
             ->where('source_type', CrossTenantLink::SOURCE_TICKET)
             ->where('source_id', $ticketId)
+            ->whereIn('target_type', [CrossTenantLink::TARGET_CHECKOUT, CrossTenantLink::TARGET_PURCHASE])
             ->get());
     }
 
@@ -91,13 +97,31 @@ class SharedRequests
      */
     public function madeBy(User $user, int $limit = 20): array
     {
+        return $this->madeHere($user->id, $limit);
+    }
+
+    /**
+     * The latest requests and purchases asked of other companies from the company being worked
+     * in: by one person, or (null) by anyone of it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function madeHere(?int $userId, int $limit = 50): array
+    {
         return $this->withStatus(CrossTenantLink::query()
             ->where('source_tenant_id', $this->context->id())
-            ->where('created_by_id', $user->id)
-            ->where('target_type', CrossTenantLink::TARGET_CHECKOUT)
+            ->when($userId !== null, fn ($q) => $q->where('created_by_id', $userId))
+            ->whereIn('target_type', [CrossTenantLink::TARGET_CHECKOUT, CrossTenantLink::TARGET_PURCHASE])
             ->latest('id')
             ->limit($limit)
             ->get());
+    }
+
+    /** Whether a row of madeHere() is done with: nothing more will come of it. */
+    public static function finished(array $row): bool
+    {
+        return $row['status'] === null
+            || in_array($row['status'], $row['type'] === 'purchase' ? self::PURCHASE_FINISHED : self::FINISHED, true);
     }
 
     /**
@@ -114,17 +138,23 @@ class SharedRequests
         $links = $this->withStatus(CrossTenantLink::query()
             ->where('source_tenant_id', $this->context->id())
             ->where('created_by_id', $user->id)
-            ->where('target_type', CrossTenantLink::TARGET_CHECKOUT)
+            ->whereIn('target_type', [CrossTenantLink::TARGET_CHECKOUT, CrossTenantLink::TARGET_PURCHASE])
             ->where('created_at', '>=', now()->subYear())
             ->latest('id')
             ->limit(200)
             ->get());
-        $open = array_filter($links, fn (array $link) => $link['status'] !== null && ! in_array($link['status'], self::FINISHED, true));
+        $open = array_filter($links, fn (array $link) => ! self::finished($link));
 
         $requests = [];
         $loans = [];
         foreach ($open as $link) {
-            $waiting = match ($link['status']) {
+            $waiting = $link['type'] === 'purchase'
+                ? match ($link['status']) {
+                    PurchaseRequest::STATUS_PENDING => 'purchase_pending',
+                    PurchaseRequest::STATUS_APPROVED, PurchaseRequest::STATUS_ORDERED => 'purchase_ordered',
+                    default => 'purchase_arrived',
+                }
+            : match ($link['status']) {
                 CheckoutRequest::STATUS_PENDING => 'pending',
                 CheckoutRequest::STATUS_APPROVED, CheckoutRequest::STATUS_PARTIAL => 'approved',
                 default => null,
@@ -143,7 +173,7 @@ class SharedRequests
             }
             foreach ($link['items'] as $index => $item) {
                 $out = $item['qty_fulfilled'] - $item['qty_returned'];
-                if ($item['checkout_type'] === CheckoutItem::LOAN && $out > 0 && $item['due_return_date'] !== null) {
+                if ($link['type'] === 'checkout' && $item['checkout_type'] === CheckoutItem::LOAN && $out > 0 && $item['due_return_date'] !== null) {
                     $loans[] = [
                         'key' => "{$link['id']}-{$index}",
                         'link_id' => $link['id'],
@@ -178,9 +208,9 @@ class SharedRequests
             ->where('source_tenant_id', $this->context->id())
             ->where('source_type', CrossTenantLink::SOURCE_TICKET)
             ->whereIn('source_id', $ticketIds)
-            ->where('target_type', CrossTenantLink::TARGET_CHECKOUT)
+            ->whereIn('target_type', [CrossTenantLink::TARGET_CHECKOUT, CrossTenantLink::TARGET_PURCHASE])
             ->get()))
-            ->filter(fn (array $link) => $link['status'] !== null && ! in_array($link['status'], self::FINISHED, true))
+            ->reject(fn (array $link) => self::finished($link))
             ->pluck('ticket_id')
             ->unique()
             ->values()
@@ -213,13 +243,19 @@ class SharedRequests
     private function withStatus(Collection $links): array
     {
         $links->load('targetTenant');
+        $ids = fn (Collection $group, string $type) => $group->where('target_type', $type)->pluck('target_id')->map(fn ($id) => (int) $id)->values()->all();
         $byCompany = $links->groupBy('target_tenant_id')->map(fn (Collection $group) => $this->context->run(
             $group->first()->targetTenant,
-            fn () => $this->statuses->handle($group->pluck('target_id')->map(fn ($id) => (int) $id)->all()),
+            fn () => [
+                CrossTenantLink::TARGET_CHECKOUT => $this->statuses->handle($ids($group, CrossTenantLink::TARGET_CHECKOUT)),
+                CrossTenantLink::TARGET_PURCHASE => ($purchases = $ids($group, CrossTenantLink::TARGET_PURCHASE)) !== []
+                    ? app(PurchaseRequestStatuses::class)->handle($purchases) : [],
+            ],
         ));
 
         return $links->map(fn (CrossTenantLink $link) => [
             'id' => $link->id,
+            'type' => $link->target_type === CrossTenantLink::TARGET_PURCHASE ? 'purchase' : 'checkout',
             'ticket_id' => $link->source_id === null ? null : (int) $link->source_id,
             'company' => $link->targetTenant?->name,
             'ticket_no' => $link->source_label,
@@ -227,7 +263,7 @@ class SharedRequests
             'by' => $link->created_by_name,
             'at' => $link->created_at->toIso8601String(),
             'at_local' => $link->created_at->timezone(config('app.timezone'))->toDateString(),
-            ...($byCompany[$link->target_tenant_id][$link->target_id] ?? ['status' => null, 'items' => []]),
+            ...($byCompany[$link->target_tenant_id][$link->target_type][$link->target_id] ?? ['status' => null, 'items' => []]),
         ])->values()->all();
     }
 }

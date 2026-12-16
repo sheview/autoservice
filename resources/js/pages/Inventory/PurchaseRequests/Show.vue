@@ -32,6 +32,8 @@ const props = defineProps<{
     events: PurchaseEventRow[];
     checkouts: PurchaseCheckoutRow[];
     issueUrl: string | null;
+    // Asked for by another company of the checkout group (central purchasing): who, for which job.
+    askedBy: { company: string | null; ticket_no: string | null; by: string | null } | null;
     register: {
         asset: boolean;
         part: boolean;
@@ -95,7 +97,7 @@ const receive = useForm({
     location: '',
     part_id: null as number | null,
     track_serial: false,
-    hand_out: props.can.handOut && props.request.requested_by !== null,
+    hand_out: props.can.handOut && (props.request.requested_by !== null || props.askedBy !== null),
 });
 // A part followed by serial number (or a new one to be): one serial box per unit received.
 const receiveTracked = computed(() => {
@@ -228,6 +230,11 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
 
             <StepProgress :steps="stepBar.steps" :current="stepBar.current" :state="stepBar.state" />
 
+            <p v-if="askedBy" class="rounded-md bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                {{ t('purchase_requests.asked_by_group', { company: askedBy.company ?? '-', by: askedBy.by ?? '-' }) }}
+                <span v-if="askedBy.ticket_no"> · {{ t('purchase_requests.asked_for_ticket', { no: askedBy.ticket_no }) }}</span>
+            </p>
+
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
                 {{ page.props.flash.success }}
             </p>
@@ -296,7 +303,7 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                 class="flex flex-wrap items-center gap-3 rounded-md border border-green-300 bg-green-50 p-4 text-sm dark:border-green-900 dark:bg-green-950"
             >
                 <span class="flex-1">{{ t('purchase_requests.hand_out.hint', { qty: toIssue, unit: request.unit }) }}</span>
-                <Button v-if="can.handOut && request.requested_by" :disabled="handOut.processing" @click="submitHandOut">
+                <Button v-if="can.handOut && (request.requested_by || askedBy)" :disabled="handOut.processing" @click="submitHandOut">
                     <PackageCheck class="h-4 w-4" />
                     {{ t('purchase_requests.hand_out.button') }}
                 </Button>

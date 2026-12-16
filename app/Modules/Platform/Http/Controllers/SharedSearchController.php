@@ -80,6 +80,31 @@ class SharedSearchController extends Controller
         ]);
     }
 
+    /**
+     * How many items matching ?q= each other company of the group has free, for when this company
+     * has none: where else to ask (none listed with nothing free).
+     */
+    public function elsewhere(Request $request, ShareGateway $gateway, SharedPartSearch $parts, SharedAssetSearch $assets): JsonResponse
+    {
+        abort_unless($this->mayAsk($request), 403);
+        $user = $request->user();
+        $search = $request->string('q')->trim()->value();
+        if (mb_strlen($search) < 2) {
+            return response()->json([]);
+        }
+        $free = fn (array $rows, string $key) => collect($rows)->filter(fn (array $row) => (int) $row[$key] > 0)->count();
+
+        return response()->json($gateway->targets($user, 'parts.request')->merge($gateway->targets($user, 'assets.request'))->unique('id')->sortBy('name')
+            ->map(fn (Tenant $target) => [
+                'id' => $target->id,
+                'name' => $target->name,
+                'count' => $free($this->read($request, $gateway, $target, 'parts.request', fn () => $parts->handle($search)), 'qty_on_hand')
+                    + $free($this->read($request, $gateway, $target, 'assets.request', fn (TenantShare $share) => $assets->handle($search, array_map('intval', $share->branch_ids))), 'available'),
+            ])
+            ->filter(fn (array $company) => $company['count'] > 0)
+            ->values());
+    }
+
     /** The categories of company `company`, for the picker's category select. */
     public function categories(Request $request, ShareGateway $gateway, CategoryNames $categoryNames): JsonResponse
     {

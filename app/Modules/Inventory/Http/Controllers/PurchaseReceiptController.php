@@ -12,6 +12,7 @@ use App\Modules\Inventory\Http\Requests\ReceivePurchaseForm;
 use App\Modules\Inventory\Http\Requests\RegisterReceiptForm;
 use App\Modules\Inventory\Models\PurchaseReceipt;
 use App\Modules\Inventory\Models\PurchaseRequest;
+use App\Modules\Platform\CrossTenant\SharedPurchases;
 use App\Modules\Platform\Support\Modules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,6 +83,9 @@ class PurchaseReceiptController extends Controller
             throw ValidationException::withMessages(['hand_out' => __('asset.requests.nothing_to_hand_out')]);
         }
 
-        return app(HandOutPurchase::class)->handle($lines, $user)->request_no;
+        // Asked for by another company of the group (central purchasing): to the person who asked.
+        $asked = app(SharedPurchases::class)->askedFor($purchaseRequest->id);
+
+        return ($asked ? app(SharedPurchases::class)->handOut($lines, $user, $asked) : app(HandOutPurchase::class)->handle($lines, $user))->request_no;
     }
 }

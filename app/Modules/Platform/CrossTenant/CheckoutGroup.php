@@ -17,7 +17,10 @@ use Illuminate\Support\Collection;
 class CheckoutGroup
 {
     /** What the group gives one another: and only the group. */
-    public const ABILITIES = ['parts.view', 'assets.view', 'parts.request', 'assets.request'];
+    public const ABILITIES = ['parts.view', 'assets.view', 'parts.request', 'assets.request', self::PURCHASE];
+
+    /** Asking the central purchaser to buy: given only towards it (purchaser()). */
+    public const PURCHASE = 'purchases.request';
 
     public static function covers(string $ability): bool
     {
@@ -39,6 +42,16 @@ class CheckoutGroup
             ->values();
     }
 
+    /** The company of the group that buys for all of it (config tenancy.checkout_group_purchaser), if any. */
+    public static function purchaser(): ?Tenant
+    {
+        $code = (string) config('tenancy.checkout_group_purchaser', '');
+
+        $tenant = $code === '' ? null : CompanyCodes::tenant($code);
+
+        return $tenant === null ? null : self::members()->firstWhere('id', $tenant->id);
+    }
+
     /**
      * The others of the group, for a company of it (none for a company outside it), as shares in
      * force from $fromId: every branch, the abilities of the group. Not stored.
@@ -52,12 +65,14 @@ class CheckoutGroup
             return collect();
         }
 
+        $purchaser = self::purchaser();
+
         return $members
             ->reject(fn (Tenant $tenant) => $tenant->id === $fromId)
             ->map(fn (Tenant $tenant) => (new TenantShare([
                 'from_tenant_id' => $fromId,
                 'to_tenant_id' => $tenant->id,
-                'abilities' => self::ABILITIES,
+                'abilities' => $tenant->id === $purchaser?->id ? self::ABILITIES : array_values(array_diff(self::ABILITIES, [self::PURCHASE])),
                 'status' => TenantShare::STATUS_ACTIVE,
             ]))->setRelation('toTenant', $tenant))
             ->values();

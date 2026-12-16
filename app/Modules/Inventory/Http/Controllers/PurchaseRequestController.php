@@ -30,6 +30,7 @@ use App\Modules\Inventory\Models\PurchaseRequestEvent;
 use App\Modules\Inventory\Policies\PurchaseRequestPolicy;
 use App\Modules\Inventory\Support\PurchaseRequestRow;
 use App\Modules\Inventory\Support\PurchaseWorkflow;
+use App\Modules\Platform\CrossTenant\SharedPurchases;
 use App\Modules\Platform\Support\ItemPurpose;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
@@ -97,6 +98,8 @@ class PurchaseRequestController extends Controller
             'request' => null,
             'attachments' => [],
             'item' => $request->string('item')->trim()->limit(255, '')->value(),
+            // Bought by the central purchaser of the group: the name of that company.
+            'central' => app(SharedPurchases::class)->purchaserFor($request->user())?->name,
             'source' => $source,
             'categories' => $this->categoryOptions($modules),
             'maxLinks' => PurchaseRequest::MAX_LINKS,
@@ -134,8 +137,27 @@ class PurchaseRequestController extends Controller
     }
 
     /** One item, or several asked for together (one request each, in one batch). */
-    public function store(PurchaseRequestRequest $request, OpenPurchaseRequests $open): RedirectResponse
+    public function store(PurchaseRequestRequest $request, OpenPurchaseRequests $open, SharedPurchases $central, Modules $modules): RedirectResponse
     {
+        // The company buys through the central purchaser of its group: the requests are made there.
+        if (($purchaser = $central->purchaserFor($request->user())) !== null) {
+            $shared = $request->shared();
+            $items = $request->items();
+            $ticketIds = collect($items)->pluck('ticket_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+            $tickets = $ticketIds !== [] && $modules->enabled('service')
+                ? collect(app(TicketsForCheckout::class)->handle($request->user(), $ticketIds))->map(fn (array $ticket) => $ticket['ticket_no'])->all()
+                : [];
+            $contract = ! empty($shared['contract_id']) && $modules->enabled('contract')
+                ? (app(ContractLabels::class)->handle([(int) $shared['contract_id']])[(int) $shared['contract_id']] ?? null)
+                : null;
+            $project = $contract ? "{$contract['contract_no']} {$contract['title']}" : null;
+            $links = $central->request($request->user(), $shared, $items, $tickets, $project, $request->attachments());
+
+            return redirect()->route('inventory.purchase-requests.index')->with('success', __('platform.purchases.sent', [
+                'company' => $purchaser->name, 'no' => collect($links)->pluck('target_label')->implode(', '),
+            ]));
+        }
+
         $opened = $open->handle($request->shared(), $request->items(), $request->user(), $request->attachments());
         $pr = $opened[0];
 
@@ -166,7 +188,10 @@ class PurchaseRequestController extends Controller
             'events' => $purchaseRequest->events->map(fn (PurchaseRequestEvent $event) => PurchaseRequestRow::event($event))->values(),
             // The issue/loan requests it was asked from and handed out on, with their papers.
             'checkouts' => $checkouts,
-            'issueUrl' => $this->issueUrl($purchaseRequest, $checkouts, $user, $modules),
+            // Bought for another company of the group: handed to its person by name, not on an issue form here.
+            'askedBy' => $asked = ($link = app(SharedPurchases::class)->askedFor($purchaseRequest->id))
+                ? ['company' => $link->sourceTenant?->name, 'ticket_no' => $link->source_label, 'by' => $link->created_by_name] : null,
+            'issueUrl' => $asked ? null : $this->issueUrl($purchaseRequest, $checkouts, $user, $modules),
             // For putting what comes into the system: asset categories, and the parts it may be stock of.
             'register' => $canRegister || $canReceive ? [
                 'asset' => $modules->enabled('asset') && $user->can('assets.create'),

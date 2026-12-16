@@ -67,7 +67,7 @@ class ShareGateway
             return collect();
         }
         if (CheckoutGroup::covers($ability)) {
-            return CheckoutGroup::sharesFrom($from);
+            return CheckoutGroup::sharesFrom($from)->filter(fn (TenantShare $share) => in_array($ability, $share->abilities, true))->values();
         }
         $everyShare = $this->impersonation->actingAs($user) && $this->impersonation->fullAccess();
         $roles = $everyShare ? [] : $this->homeRoles($user);

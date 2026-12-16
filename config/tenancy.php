@@ -25,4 +25,12 @@ return [
     */
     'checkout_group' => array_values(array_filter(array_map('trim', explode(',', (string) env('CHECKOUT_GROUP_COMPANIES', ''))))),
 
+    /*
+    | The company of the group that buys for all of it (central purchasing), by company code: what
+    | no company of the group has, the others ask it to buy; it buys, takes it into its own stock
+    | and hands it to whoever asked. Empty = each company buys for itself.
+    | e.g. CHECKOUT_GROUP_PURCHASER=001
+    */
+    'checkout_group_purchaser' => trim((string) env('CHECKOUT_GROUP_PURCHASER', '')),
+
 ];

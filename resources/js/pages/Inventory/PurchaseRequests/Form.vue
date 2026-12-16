@@ -23,6 +23,8 @@ const props = defineProps<{
     // From the issue/loan search: what was looked for, and the request (a saved draft) it was looked for on.
     item: string;
     source: { id: number; ulid: string; request_no: string } | null;
+    // A new request goes to the central purchaser of the checkout group (its name), not this company.
+    central?: string | null;
     // Asset categories, for what it goes into the system as; none = assets are off.
     categories: { id: number; name: string }[];
     maxLinks: number;
@@ -195,6 +197,10 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
 
         <div class="p-4">
             <Heading :title="title" :description="t('purchase_requests.description')" />
+
+            <p v-if="central && !request" class="mb-4 rounded-md bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                {{ t('purchase_requests.central_hint', { company: central }) }}
+            </p>
 
             <p v-if="source" class="mb-4 rounded-md bg-muted/60 px-4 py-2 text-sm">
                 {{ t('purchase_requests.from_checkout') }}
