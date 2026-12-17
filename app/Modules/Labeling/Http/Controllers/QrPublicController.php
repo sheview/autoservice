@@ -161,12 +161,16 @@ class QrPublicController extends Controller
 
     /**
      * The contract covering the device today, else the latest one it was or will be in; null when none.
+     * Draft and cancelled contracts are internal: the public page treats them as no contract.
      *
      * @return array{contract_no: string, starts_on: string, ends_on: string, phase: string}|null
      */
     private function contract(int $assetId): ?array
     {
-        $contracts = app(ContractsForAsset::class)->handle($assetId);
+        $contracts = array_values(array_filter(
+            app(ContractsForAsset::class)->handle($assetId),
+            fn (array $c) => ! in_array($c['phase'], ['draft', 'cancelled'], true),
+        ));
         $contract = collect($contracts)->firstWhere('covering', true) ?? $contracts[0] ?? null;
 
         return $contract ? collect($contract)->only(['contract_no', 'starts_on', 'ends_on', 'phase'])->all() : null;

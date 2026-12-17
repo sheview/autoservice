@@ -11,7 +11,7 @@
     @include('documents.partials.pm-sheet-styles')
     <style>
         .round-sheet { page-break-before: always; }
-        .round-sheet .sign-block { position: static; margin-top: 6mm; }
+        .round-sheet .sign-block { position: static; margin-top: 6mm; height: auto; } .round-sheet .sign-block .lock { position: static; grid-column: 1 / -1; }
         .round-sheet .sign-space { display: none; }
         @media screen { .round-sheet { margin-top: 10mm; } }
     </style>

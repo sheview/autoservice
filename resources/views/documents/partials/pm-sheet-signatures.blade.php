@@ -21,7 +21,7 @@
         </div>
     @endforeach
     @if ($signatures['customer']['data_hash'] ?? null)
-        <div class="muted" style="grid-column: 1 / -1; font-size: 7pt">
+        <div class="muted lock">
             {{ __('document.pm_sheet.locked', ['date' => $date($signatures['customer']['signed_at'] ?? null, true), 'hash' => substr($signatures['customer']['data_hash'], 0, 16)]) }}
         </div>
     @endif

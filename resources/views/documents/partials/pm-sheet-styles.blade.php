@@ -8,6 +8,10 @@
     .sign-block { position: fixed; bottom: 0; left: 0; right: 0; height: 32mm; background: #fff; border-top: 1px solid #000; padding-top: 2mm;
         display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6mm; text-align: center; font-size: 8.5pt; }
     .sign-block img { height: 13mm; max-width: 50mm; object-fit: contain; display: block; margin: 0 auto; }
+    /* Signed by the customer: the lock line is the last line of the page foot, inside it (never spills to the next page). */
+    .locked .sign-space { height: 38mm; }
+    .locked .sign-block { height: 36mm; }
+    .sign-block .lock { position: absolute; left: 0; right: 0; bottom: 0; font-size: 7pt; }
     .sign-block .line { border-bottom: 1px solid #000; height: 13mm; margin: 0 6mm; }
     .page { page-break-before: always; }
     .head { display: flex; justify-content: space-between; gap: 8mm; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 6px; }
@@ -36,5 +40,5 @@
     .screen-only { position: absolute; top: 4mm; right: 4mm; }
     @media print { .screen-only { display: none; } }
     @media screen { body { background: #e5e5e5; } .sheet-wrap { background: #fff; padding: 12mm 14mm; box-shadow: 0 0 6px rgba(0,0,0,.2); position: relative; }
-        .sign-block { position: static; margin-top: 8mm; } .sign-space { display: none; } .page { margin-top: 10mm; border-top: 2px dashed #bbb; padding-top: 10mm; } }
+        .sign-block { position: static; margin-top: 8mm; height: auto; } .sign-block .lock { position: static; grid-column: 1 / -1; } .sign-space { display: none; } .page { margin-top: 10mm; border-top: 2px dashed #bbb; padding-top: 10mm; } }
 </style>

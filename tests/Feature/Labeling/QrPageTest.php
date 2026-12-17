@@ -118,6 +118,18 @@ it('shows on the public page the MA contract of the device, its number and perio
     $this->get("{$this->url}?k=wrongkey")->assertInertia(fn (Assert $page) => $page->where('contract', null));
 });
 
+it('does not show a draft or cancelled contract on the public page', function () {
+    foreach (['draft', 'cancelled'] as $status) {
+        $contract = createContract($this->customer, ['contract_no' => "MA-{$status}", 'status' => $status]);
+        $contract->contractAssets()->create(['asset_id' => $this->asset->id]);
+    }
+    $this->get("{$this->url}?k={$this->key}")->assertInertia(fn (Assert $page) => $page->where('contract', null));
+
+    $old = createContract($this->customer, ['contract_no' => 'MA-OLD', 'starts_on' => now()->subYears(2)->toDateString(), 'ends_on' => now()->subYear()->toDateString()]);
+    $old->contractAssets()->create(['asset_id' => $this->asset->id]);
+    $this->get("{$this->url}?k={$this->key}")->assertInertia(fn (Assert $page) => $page->where('contract.contract_no', 'MA-OLD'));
+});
+
 it('brings staff back to the same device after signing in', function () {
     $this->get("{$this->url}?k={$this->key}")->assertInertia(fn (Assert $page) => $page->where('signIn', url("t/001/q/{$this->asset->asset_code}/staff").'?k='.$this->key));
 

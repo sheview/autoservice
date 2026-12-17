@@ -2,7 +2,7 @@
 @php($date = fn ($value, $time = false) => \App\Modules\Document\Support\ThaiDate::format($value, $time))
 @php($visit = $report['visit'])
 @php($totals = $report['totals'])
-<div class="sheet-wrap">
+<div class="sheet-wrap{{ ($report['signatures']['customer']['data_hash'] ?? null) ? ' locked' : '' }}">
     @if ($screen)
         <span class="screen-only draft-mark">{{ __('document.pm_sheet.status.'.($visit['status'] ?? 'new')) }}</span>
     @endif
