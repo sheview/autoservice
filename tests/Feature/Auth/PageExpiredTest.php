@@ -28,3 +28,11 @@ it('does the same for an Inertia request', function () {
 it('still answers 419 to a JSON request', function () {
     $this->postJson('/_test/expired')->assertStatus(419);
 });
+
+it('sends an expired DELETE back with 303, so the browser does not repeat the DELETE on the page', function () {
+    Route::middleware('web')->delete('/_test/expired', fn () => throw new TokenMismatchException);
+
+    $this->delete('/_test/expired', [], ['Referer' => url('/dashboard'), 'X-Inertia' => 'true'])
+        ->assertStatus(303)
+        ->assertRedirect(url('/dashboard'));
+});

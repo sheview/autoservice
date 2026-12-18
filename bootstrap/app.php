@@ -100,6 +100,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $message = __('ui.page_expired');
 
-            return back()->with(['status' => $message, 'error' => $message]);
+            // 303: the browser follows it with GET. A 302 after DELETE / PUT / PATCH is followed with the
+            // same method (ออกจากโหมดเข้าดูแทน → DELETE /dashboard → 405 Method Not Allowed).
+            return back(303)->with(['status' => $message, 'error' => $message]);
         });
     })->create();

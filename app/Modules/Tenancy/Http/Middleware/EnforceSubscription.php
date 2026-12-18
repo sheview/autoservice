@@ -51,7 +51,8 @@ class EnforceSubscription
                 ? __('platform.subscription.not_started', ['date' => $subscription['starts_on']])
                 : __('platform.subscription.read_only', ['date' => $subscription['read_only_until']]);
 
-            return back()->with('error', $message);
+            // 303, so a DELETE / PUT sent back is followed with GET (a 302 repeats the method: 405).
+            return back(303)->with('error', $message);
         }
 
         return $next($request);
