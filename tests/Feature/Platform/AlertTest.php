@@ -8,12 +8,16 @@ use App\Modules\Platform\Jobs\DeliverAlert;
 use App\Modules\Platform\Models\Activity;
 use App\Modules\Platform\Notifications\AlertMail;
 use App\Modules\Platform\Support\AlertSender;
+use App\Modules\Service\Models\Ticket;
+use App\Modules\Service\Support\TicketViewLink;
 use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -154,4 +158,51 @@ it('keeps each company to its own settings', function () {
     Queue::assertNotPushed(DeliverAlert::class);
 
     expect($other->fresh()->settings['alerts'] ?? null)->toBeNull();
+});
+
+it('sends the photos of a new repair ticket after its text: LINE pictures, a Telegram album, pictures in the mail', function () {
+    config(['app.url' => 'https://itsm.example.com', 'tenancy.public_links' => 'path']);
+    Storage::fake('local');
+    Http::fake(['api.line.me/*' => Http::response(['sentMessages' => []]), 'api.telegram.org/*' => Http::response(['ok' => true])]);
+    Notification::fake();
+    app(SaveAlertSettings::class)->handle($this->tenant, $this->settings);
+
+    $this->actingAs(userWithRole('helpdesk'))->post('/tickets', [
+        'title' => 'เปิดไม่ติด', 'source' => 'phone', 'contact_name' => 'คุณสมศรี', 'contact_phone' => '081-234-5678', 'description' => 'ไฟไม่เข้า',
+        'customer_id' => createCustomer()->id, 'assignee_id' => $this->tech->id, 'outside_contract' => 'chargeable',
+        'device_name' => 'PC', 'device_brand' => 'Dell', 'device_model' => '-', 'device_serial' => '-',
+        'attachments' => [UploadedFile::fake()->image('front.jpg'), UploadedFile::fake()->image('back.png'), workOrderFile()],
+    ])->assertSessionHasNoErrors();
+    $photos = TicketViewLink::photoUrls(Ticket::sole());
+    expect($photos)->toHaveCount(2)->each->toStartWith('https://itsm.example.com/t/');
+
+    Http::assertSent(fn (HttpRequest $request) => $request->url() === AlertSender::LINE_PUSH_URL
+        && $request['messages'] === [
+            ['type' => 'image', 'originalContentUrl' => $photos[0], 'previewImageUrl' => $photos[0]],
+            ['type' => 'image', 'originalContentUrl' => $photos[1], 'previewImageUrl' => $photos[1]],
+        ]);
+    Http::assertSent(fn (HttpRequest $request) => $request->url() === 'https://api.telegram.org/bot123:telegram-secret/sendMediaGroup'
+        && $request['media'] === [['type' => 'photo', 'media' => $photos[0]], ['type' => 'photo', 'media' => $photos[1]]]);
+    Notification::assertSentTo(new AnonymousNotifiable, AlertMail::class, fn (AlertMail $mail) => $mail->photos === $photos
+        && str_contains((string) $mail->toMail(new AnonymousNotifiable)->render(), $photos[0]));
+    // text then pictures, on each of LINE and Telegram
+    Http::assertSentCount(4);
+});
+
+it('sends no pictures to LINE or Telegram from an address they cannot fetch (http)', function () {
+    config(['app.url' => 'http://localhost', 'tenancy.public_links' => 'path']);
+    Storage::fake('local');
+    Http::fake(['api.line.me/*' => Http::response(['sentMessages' => []]), 'api.telegram.org/*' => Http::response(['ok' => true])]);
+    Notification::fake();
+    app(SaveAlertSettings::class)->handle($this->tenant, $this->settings);
+
+    $this->actingAs(userWithRole('helpdesk'))->post('/tickets', [
+        'title' => 'เปิดไม่ติด', 'source' => 'phone', 'contact_name' => 'คุณสมศรี', 'contact_phone' => '081-234-5678', 'description' => 'ไฟไม่เข้า',
+        'customer_id' => createCustomer()->id, 'assignee_id' => $this->tech->id, 'outside_contract' => 'chargeable',
+        'device_name' => 'PC', 'device_brand' => 'Dell', 'device_model' => '-', 'device_serial' => '-',
+        'attachments' => [UploadedFile::fake()->image('front.jpg')],
+    ])->assertSessionHasNoErrors();
+
+    Http::assertSentCount(2);
+    Notification::assertSentTo(new AnonymousNotifiable, AlertMail::class, fn (AlertMail $mail) => count($mail->photos) === 1);
 });

@@ -277,3 +277,12 @@ it('lists only titles of the picker in the priorities of config/sla.php', functi
 
     expect(array_diff(array_keys(TitlePriority::map()), $presets))->toBe([]);
 });
+
+it('takes "-" as the brand and model of a device not in the system, and as a serial not known', function () {
+    $this->actingAs($this->helpdesk)->post('/tickets', ticketPayload([
+        'asset_id' => null, 'device_name' => 'PC', 'device_brand' => '-', 'device_model' => '-', 'device_serial' => '-',
+    ]))->assertSessionHasNoErrors();
+
+    expect(Ticket::first()->only(['device_brand', 'device_model', 'device_serial', 'device_serial_unknown']))
+        ->toBe(['device_brand' => '-', 'device_model' => '-', 'device_serial' => null, 'device_serial_unknown' => true]);
+});

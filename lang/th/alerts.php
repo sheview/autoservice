@@ -3,6 +3,7 @@
 // Alerts on LINE / Telegram / e-mail (App\Modules\Platform\Actions\SendAlert).
 return [
     'open' => 'เปิดดูในระบบ',
+    'photo' => 'รูปที่ :n',
     'saved' => 'บันทึกการตั้งค่าการแจ้งเตือนแล้ว',
     'not_ready' => 'ยังตั้งค่า :channel ไม่ครบ (เปิดใช้ ใส่ข้อมูลให้ครบ แล้วกดบันทึกก่อนทดสอบ)',
     'unreachable' => 'เชื่อมต่อ :channel ไม่ได้ ลองใหม่อีกครั้ง',

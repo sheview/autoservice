@@ -18,11 +18,16 @@ class ImpersonationController extends Controller
 {
     public const TABS = ['active', 'expired', 'deleted'];
 
+    /** Columns the list sorts by (the name breaks ties). */
+    public const SORTABLE = ['name', 'company_code', 'subscription_ends_on'];
+
     public function index(Request $request, Impersonation $impersonation): Response
     {
         abort_unless($impersonation->active() || $impersonation->mayImpersonate($request->user()), 403);
 
         $search = $request->string('search')->trim()->value();
+        $sort = in_array($request->input('sort'), self::SORTABLE, true) ? $request->input('sort') : 'name';
+        $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
         // In use / paid period ended (may be deleted) / deleted (may be brought back; who manages companies only).
         $tabs = $request->user()->checkPermissionTo(TenantModuleController::PERMISSION) && ! $impersonation->active()
             ? self::TABS : ['active', 'expired'];
@@ -38,6 +43,7 @@ class ImpersonationController extends Controller
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('subdomain', 'like', "%{$search}%")))
+            ->orderBy($sort, $direction)
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString()
@@ -50,7 +56,7 @@ class ImpersonationController extends Controller
 
         return Inertia::render('Platform/Impersonation/Index', [
             'tenants' => $tenants,
-            'filters' => ['search' => $search, 'tab' => $tab],
+            'filters' => ['search' => $search, 'tab' => $tab, 'sort' => $sort, 'direction' => $direction],
             'tabs' => collect($tabs)->mapWithKeys(fn (string $key) => [$key => $inTab($key)->count()]),
         ]);
     }

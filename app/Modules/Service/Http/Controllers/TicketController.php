@@ -32,6 +32,7 @@ use App\Modules\Platform\CrossTenant\ShareGateway;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Platform\Support\PublicUrl;
+use App\Modules\Service\Actions\DeviceSuggestions;
 use App\Modules\Service\Actions\OpenTicket;
 use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\QuickCloseTicket;
@@ -165,6 +166,8 @@ class TicketController extends Controller
                 ? array_column($listSites->handle($customerId), 'name')
                 : [],
             'outsideTypes' => Ticket::OUTSIDE_CONTRACT,
+            // Buttons under a device not in the system: tap instead of typing its name, brand, model.
+            'devicePicks' => fn () => app(DeviceSuggestions::class)->handle(),
             // The priority each title gets (the form shows it; nobody picks it).
             'titlePriorities' => TitlePriority::map(),
             'defaultPriority' => TitlePriority::default(),
@@ -172,10 +175,9 @@ class TicketController extends Controller
         ]);
     }
 
-    public function store(OpenTicketRequest $request, OpenTicket $openTicket, AddAttachments $addAttachments): RedirectResponse
+    public function store(OpenTicketRequest $request, OpenTicket $openTicket): RedirectResponse
     {
-        $ticket = $openTicket->handle($request->user(), $request->ticketData(), assignOpener: true);
-        $addAttachments->handle($ticket, $request->attachments());
+        $ticket = $openTicket->handle($request->user(), $request->ticketData(), assignOpener: true, attachments: $request->attachments());
 
         return redirect()->route('service.tickets.show', $ticket)->with('success', __('service.tickets.created', ['no' => $ticket->ticket_no]));
     }
@@ -409,6 +411,7 @@ class TicketController extends Controller
             'ticket' => $ticket->only(['ulid', 'ticket_no', 'title', 'description', 'priority', 'source', 'contact_name', 'contact_phone']),
             // A device not in the system is corrected here; a registered one on its asset.
             'device' => $ticket->asset_id === null ? $ticket->only(UpdateTicket::DEVICE_FIELDS) : null,
+            'devicePicks' => $ticket->asset_id === null ? app(DeviceSuggestions::class)->handle() : null,
             'attachments' => $this->attachments($ticket),
             'outOfContract' => $ticket->contract_id === null,
             'titlePriorities' => TitlePriority::map(),

@@ -18,8 +18,9 @@ class SendAlert
 
     /**
      * @param  array<string, string|int|null>  $replace  placeholders of the event's texts
+     * @param  list<string>  $photos  public addresses of pictures to send with it (AlertSender::PHOTOS at most)
      */
-    public function handle(string $event, array $replace = [], ?string $url = null): void
+    public function handle(string $event, array $replace = [], ?string $url = null, array $photos = []): void
     {
         $tenant = $this->context->tenant();
         if ($tenant === null || $tenant->is_platform || $tenant->is_sample || AlertSettings::channels($tenant, $event) === []) {
@@ -30,6 +31,6 @@ class SendAlert
         $title = __("alerts.events.{$event}.title", $replace).' · '.$tenant->name;
         $body = __("alerts.events.{$event}.body", $replace);
 
-        DeliverAlert::dispatch($event, $title, $body, $url)->afterCommit();
+        DeliverAlert::dispatch($event, $title, $body, $url, $photos)->afterCommit();
     }
 }

@@ -21,7 +21,8 @@ class UpdateTicketRequest extends FormRequest
     {
         // The device fields come only from the edit form of a ticket whose device is not in the system.
         if ($this->has('device_name')) {
-            $this->merge(['device_serial_unknown' => $this->boolean('device_serial_unknown')]);
+            // "-" typed (or tapped) as the serial: none yet / not known.
+            $this->merge(['device_serial_unknown' => $this->boolean('device_serial_unknown') || trim((string) $this->input('device_serial')) === '-']);
         }
 
         // The priority follows the title: a new title takes its priority, the same title keeps the

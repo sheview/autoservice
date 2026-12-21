@@ -23,6 +23,8 @@ class DeliverAlert implements ShouldQueue
         public string $title,
         public string $body,
         public ?string $url = null,
+        /** @var list<string> */
+        public array $photos = [],
     ) {}
 
     public function handle(TenantContext $context, AlertSender $sender): void
@@ -34,7 +36,7 @@ class DeliverAlert implements ShouldQueue
 
         foreach (AlertSettings::channels($tenant, $this->event) as $channel => $config) {
             try {
-                $sender->send($channel, $config, $this->title, $this->body, $this->url);
+                $sender->send($channel, $config, $this->title, $this->body, $this->url, $this->photos);
             } catch (\Throwable $e) {
                 report($e);
             }

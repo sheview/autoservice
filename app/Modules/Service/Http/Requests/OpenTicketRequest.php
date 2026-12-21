@@ -43,7 +43,8 @@ class OpenTicketRequest extends FormRequest
         }
 
         $this->merge([
-            'device_serial_unknown' => $this->boolean('device_serial_unknown'),
+            // "-" typed (or tapped) as the serial: none yet / not known.
+            'device_serial_unknown' => $this->boolean('device_serial_unknown') || trim((string) $this->input('device_serial')) === '-',
             // The priority (and so the SLA) comes from the title: nobody picks it.
             'priority' => TitlePriority::of($this->input('title')),
         ]);

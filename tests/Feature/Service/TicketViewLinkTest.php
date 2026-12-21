@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Document\Actions\AddAttachments;
 use App\Modules\Platform\Actions\SaveAlertSettings;
 use App\Modules\Platform\Jobs\DeliverAlert;
 use App\Modules\Service\Actions\AssignTicket;
@@ -7,7 +8,9 @@ use App\Modules\Service\Actions\MoveTicket;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TicketViewLink;
 use App\Modules\Tenancy\Support\CompanyCodes;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -79,4 +82,33 @@ it('puts the link in the company\'s alerts', function () {
 
     Queue::assertPushed(DeliverAlert::class, fn (DeliverAlert $job) => $job->event === 'ticket_resolved'
         && $job->url === TicketViewLink::url($this->ticket));
+});
+
+it('shows the ticket\'s photos under the same signature, and nothing else', function () {
+    Storage::fake('local');
+    [$photo, $pdf] = app(AddAttachments::class)->handle($this->ticket, [
+        UploadedFile::fake()->image('device.jpg'),
+        workOrderFile(),
+    ]);
+    $path = ($this->path)($this->ticket);
+    auth()->logout();
+
+    $photos = $this->get($path)->inertiaProps('page.photos');
+    expect($photos)->toBe(["http://localhost{$path}/photo/{$photo->id}"]);
+    $this->get("{$path}/photo/{$photo->id}")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+
+    // not a photo, another ticket's signature, or a photo of another ticket: not found
+    $this->get("{$path}/photo/{$pdf->id}")->assertNotFound();
+    $other = openTicket($this->helpdesk, ['title' => 'Other job']);
+    $this->get(($this->path)($other)."/photo/{$photo->id}")->assertNotFound();
+    $this->get("/t/{$this->tenant->company_code}/view/{$this->ticket->ulid}/".str_repeat('a', 40)."/photo/{$photo->id}")->assertNotFound();
+});
+
+it('keeps another company from the photos, even with the right link', function () {
+    Storage::fake('local');
+    [$photo] = app(AddAttachments::class)->handle($this->ticket, [UploadedFile::fake()->image('device.jpg')]);
+    $theirs = createTenant('other');
+
+    $this->get("/t/{$theirs->company_code}/view/{$this->ticket->ulid}/".TicketViewLink::signature($this->ticket)."/photo/{$photo->id}")
+        ->assertNotFound();
 });

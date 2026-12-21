@@ -39,6 +39,17 @@ return [
         ],
     ],
 
+    // Offered as buttons under a ticket's device fields (DeviceSuggestions), after the company's own.
+    'device_picks' => [
+        'names' => [
+            'คอมพิวเตอร์ตั้งโต๊ะ', 'โน้ตบุ๊ก', 'Printer', 'จอภาพ', 'UPS', 'Switch', 'Router',
+            'Access Point', 'Server', 'กล้อง CCTV', 'เครื่องสแกนเนอร์', 'Firewall',
+        ],
+        'brands' => [
+            'HP', 'Dell', 'Lenovo', 'Acer', 'Asus', 'Canon', 'Epson', 'Brother', 'Cisco', 'TP-Link',
+            'APC', 'Hikvision',
+        ],
+    ],
     'mail' => [
         'greeting' => 'เรียน คุณ:name',
         'ticket' => 'ใบงาน :no — :title (ความเร่งด่วน: :priority)',

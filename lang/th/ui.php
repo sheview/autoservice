@@ -1660,6 +1660,7 @@ return [
         'device_model' => 'รุ่น',
         'device_serial' => 'Serial',
         'device_serial_unknown' => 'ไม่ทราบ Serial',
+        'device_unknown_placeholder' => 'ถ้ายังไม่มีหรือไม่ทราบ ใส่ -',
         'device_location' => 'สถานที่ติดตั้ง',
         'device_location_pick' => 'เลือก Site ของลูกค้า หรือพิมพ์เอง',
         'device_ip' => 'IP Address',
@@ -2497,6 +2498,7 @@ return [
         'resolve_due' => 'ครบกำหนดแก้ไข (SLA)',
         'closed' => 'ปิดงาน',
         'notes' => 'ความเคลื่อนไหว',
+        'photos' => 'รูปที่แนบ',
         'read_only' => 'หน้านี้ดูได้อย่างเดียว เข้าสู่ระบบเพื่อดำเนินการกับใบงาน',
     ],
     'field_link' => [
@@ -4301,6 +4303,9 @@ return [
         'subdomain' => 'Subdomain',
         'company_code' => 'รหัสบริษัท',
         'enter' => 'เข้าดูในนามบริษัทนี้',
+        'enter_short' => 'เข้าดูในนาม',
+        'more' => 'จัดการเพิ่มเติม',
+        'days_left' => 'อีก :days วัน',
         'tabs' => [
             'active' => 'ใช้งาน',
             'expired' => 'หมดอายุ',

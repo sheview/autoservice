@@ -32,6 +32,7 @@ defineProps<{
             closed_at: string | null;
         };
         notes: { id: number; body: string; user_name: string | null; at: string }[];
+        photos: string[];
     } | null;
 }>();
 </script>
@@ -113,6 +114,20 @@ defineProps<{
                             <dd class="whitespace-pre-line">{{ page.ticket.cause }}</dd>
                         </div>
                     </dl>
+                </section>
+
+                <section v-if="page.photos.length" class="space-y-3 rounded-2xl border bg-background p-5 text-sm">
+                    <h2 class="font-semibold">{{ t('ticket_view.photos') }}</h2>
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        <a v-for="(photo, i) in page.photos" :key="photo" :href="photo" target="_blank" rel="noopener" class="block">
+                            <img
+                                :src="photo"
+                                :alt="`${t('ticket_view.photos')} ${i + 1}`"
+                                loading="lazy"
+                                class="aspect-square w-full rounded-lg border object-cover"
+                            />
+                        </a>
+                    </div>
                 </section>
 
                 <section v-if="page.notes.length" class="space-y-3 rounded-2xl border bg-background p-5 text-sm">

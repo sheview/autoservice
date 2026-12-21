@@ -172,3 +172,18 @@ it('lets only who manages companies delete or restore one, never the platform it
     $this->actingAs($companyAdmin)->post("/platform/tenants/{$ended->ulid}/restore")->assertForbidden();
     expect(Tenant::withTrashed()->find($ended->id)->trashed())->toBeTrue();
 });
+
+it('sorts the companies by name, company code or end of the paid period, either way', function () {
+    $this->travelTo('2026-06-10 10:00');
+    createTenant('bravo')->update(['subscription_ends_on' => '2027-01-31']);
+    createTenant('alpha')->update(['subscription_ends_on' => '2028-01-31']);
+    $names = fn (string $query) => collect($this->actingAs($this->superadmin)->get("/platform/impersonation?{$query}")->assertOk()
+        ->viewData('page')['props']['tenants']['data'])->pluck('name')->all();
+
+    expect($names('sort=subscription_ends_on&direction=desc'))->toBe(['Alpha', 'Bravo', 'Default'])
+        ->and($names('sort=name&direction=desc'))->toBe(['Default', 'Bravo', 'Alpha'])
+        // anything else: by name, A to Z
+        ->and($names('sort=password&direction=up'))->toBe(['Alpha', 'Bravo', 'Default']);
+    $this->actingAs($this->superadmin)->get('/platform/impersonation?sort=company_code&direction=desc')
+        ->assertInertia(fn (Assert $page) => $page->where('filters.sort', 'company_code')->where('filters.direction', 'desc'));
+});

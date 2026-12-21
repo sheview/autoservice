@@ -5,14 +5,17 @@ namespace App\Modules\Service\Actions;
 use App\Modules\Asset\Actions\AssetDetails;
 use App\Modules\Asset\Actions\AssetDevices;
 use App\Modules\Contract\Actions\CoveringContracts;
+use App\Modules\Document\Actions\AddAttachments;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Actions\SendAlert;
+use App\Modules\Platform\Support\AlertSender;
 use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketSla;
 use App\Modules\Service\Support\TicketViewLink;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -43,15 +46,16 @@ class OpenTicket
      *     device_model?: string|null, device_serial?: string|null, device_serial_unknown?: bool, device_location?: string|null,
      *     device_ip?: string|null}  $data
      *     validated (asset, contract and customer agree); the device fields describe a device that is not in the system
+     * @param  list<UploadedFile>  $attachments  attached before the alert goes out, so it shows the photos
      */
-    public function handle(User $actor, array $data, bool $assignOpener = false): Ticket
+    public function handle(User $actor, array $data, bool $assignOpener = false, array $attachments = []): Ticket
     {
         if ($assignOpener && empty($data['assignee_id']) && empty($data['assignee_role']) && $actor->customer_id === null
             && ! $actor->can('tickets.assign') && $actor->can(TicketController::ASSIGNABLE_PERMISSION)) {
             $data['assignee_id'] = $actor->id;
         }
 
-        return DB::transaction(function () use ($actor, $data) {
+        return DB::transaction(function () use ($actor, $data, $attachments) {
             // One ticket at a time per device: the old one is closed (or cancelled) first. Under a lock
             // on the asset, for two people opening at once.
             if (isset($data['asset_id'])) {
@@ -87,14 +91,16 @@ class OpenTicket
                 $this->notify->handle($ticket, 'opened', $actor);
             }
 
-            // LINE / Telegram / e-mail of the company, if it wants them.
+            app(AddAttachments::class)->handle($ticket, $attachments);
+
+            // LINE / Telegram / e-mail of the company, if it wants them, with the photos of the device.
             app(SendAlert::class)->handle('ticket_opened', [
                 'no' => $ticket->ticket_no,
                 'title' => $ticket->title,
                 'priority' => __("ui.tickets.priorities.{$ticket->priority}"),
                 'contact' => $ticket->contact_name,
                 'actor' => $actor->name,
-            ], TicketViewLink::url($ticket));
+            ], TicketViewLink::url($ticket), TicketViewLink::photoUrls($ticket, AlertSender::PHOTOS));
 
             return $ticket;
         });

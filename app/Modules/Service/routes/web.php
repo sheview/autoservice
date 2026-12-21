@@ -100,6 +100,9 @@ Route::get('t/{code}/job/{token}/claim-form', [FieldLinkController::class, 'clai
 // A ticket read-only from the link in an alert (LINE, Telegram, e-mail), without signing in.
 Route::get('view/{ticket}/{signature}', [TicketViewController::class, 'showOnHost'])->where(['ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}'])->middleware('throttle:track-link')->name('service.ticket-view');
 Route::get('t/{code}/view/{ticket}/{signature}', [TicketViewController::class, 'showOnPath'])->where(['code' => '[0-9]{1,10}', 'ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}'])->middleware('throttle:track-link')->name('service.ticket-view.path');
+// A photo of that ticket, under the same signature (in the page and in the alerts).
+Route::get('view/{ticket}/{signature}/photo/{photo}', [TicketViewController::class, 'photoOnHost'])->where(['ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}', 'photo' => '[0-9]+'])->middleware('throttle:track-link')->name('service.ticket-view.photo');
+Route::get('t/{code}/view/{ticket}/{signature}/photo/{photo}', [TicketViewController::class, 'photoOnPath'])->where(['code' => '[0-9]{1,10}', 'ticket' => '[0-9A-Za-z]{26}', 'signature' => '[0-9a-f]{40}', 'photo' => '[0-9]+'])->middleware('throttle:track-link')->name('service.ticket-view.photo.path');
 
 // Track my repair: public, no sign-in (TrackController finds the company); limited against guessing.
 Route::get('track', TrackController::class)->middleware('throttle:track')->name('service.track');

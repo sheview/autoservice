@@ -3,11 +3,13 @@ import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue
 import AttachmentPicker from '@/components/AttachmentPicker.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import QuickPicks from '@/components/QuickPicks.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketTitlePicker from '@/components/TicketTitlePicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useDevicePicks, type DevicePicks } from '@/composables/useDevicePicks';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem } from '@/types';
@@ -37,6 +39,8 @@ const props = defineProps<{
     } | null;
     attachments: Attachment[];
     outOfContract: boolean;
+    // Device names/brands/models to tap instead of typing (the company's most used, then common ones).
+    devicePicks: DevicePicks | null;
     titlePriorities: Record<string, string>;
     defaultPriority: string;
     sources: string[];
@@ -57,12 +61,15 @@ const form = useForm({
     device_name: props.device?.device_name ?? '',
     device_brand: props.device?.device_brand ?? '',
     device_model: props.device?.device_model ?? '',
-    device_serial: props.device?.device_serial ?? '',
+    // Not known is shown, and sent, as "-".
+    device_serial: props.device?.device_serial_unknown ? '-' : (props.device?.device_serial ?? ''),
     device_serial_unknown: props.device?.device_serial_unknown ?? false,
     device_location: props.device?.device_location ?? '',
     device_ip: props.device?.device_ip ?? '',
     attachments: [] as File[],
 });
+
+const devicePickOptions = useDevicePicks(() => props.devicePicks, form);
 
 // The priority follows the title (the server sets it the same way): the same title keeps the ticket's.
 const priority = computed(() =>
@@ -134,25 +141,30 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     <div class="grid content-start gap-2">
                         <Label for="device_name" required>{{ t('tickets.device_name') }}</Label>
                         <Input id="device_name" v-model="form.device_name" :placeholder="t('tickets.device_name_placeholder')" />
+                        <QuickPicks v-model="form.device_name" :options="devicePickOptions.names" />
                         <InputError :message="form.errors.device_name" />
                     </div>
                     <div class="grid content-start gap-2">
                         <Label for="device_brand" required>{{ t('tickets.device_brand') }}</Label>
-                        <Input id="device_brand" v-model="form.device_brand" />
+                        <Input id="device_brand" v-model="form.device_brand" :placeholder="t('tickets.device_unknown_placeholder')" />
+                        <QuickPicks v-model="form.device_brand" :options="devicePickOptions.brands" />
                         <InputError :message="form.errors.device_brand" />
                     </div>
                     <div class="grid content-start gap-2">
                         <Label for="device_model" required>{{ t('tickets.device_model') }}</Label>
-                        <Input id="device_model" v-model="form.device_model" />
+                        <Input id="device_model" v-model="form.device_model" :placeholder="t('tickets.device_unknown_placeholder')" />
+                        <QuickPicks v-model="form.device_model" :options="devicePickOptions.models" />
                         <InputError :message="form.errors.device_model" />
                     </div>
                     <div class="grid content-start gap-2">
-                        <Label for="device_serial" :required="!form.device_serial_unknown">{{ t('tickets.device_serial') }}</Label>
-                        <Input id="device_serial" v-model="form.device_serial" class="font-mono" :disabled="form.device_serial_unknown" />
-                        <label class="flex items-center gap-2 text-sm">
-                            <input v-model="form.device_serial_unknown" type="checkbox" class="size-4 rounded border-input" />
-                            {{ t('tickets.device_serial_unknown') }}
-                        </label>
+                        <Label for="device_serial" required>{{ t('tickets.device_serial') }}</Label>
+                        <Input
+                            id="device_serial"
+                            v-model="form.device_serial"
+                            class="font-mono"
+                            :placeholder="t('tickets.device_unknown_placeholder')"
+                        />
+                        <QuickPicks v-model="form.device_serial" :options="['-']" />
                         <InputError :message="form.errors.device_serial" />
                     </div>
                     <div class="grid content-start gap-2">
