@@ -6,6 +6,7 @@ import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import { initializeTheme } from './composables/useAppearance';
+import { installCsrfHeader } from './lib/csrfHeader';
 import { installNativeValidity } from './lib/nativeValidity';
 import { installUploadNotice } from './lib/uploadNotice';
 
@@ -22,6 +23,8 @@ createInertiaApp({
     title: (title) => `${title} - ${appName}`,
     resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue')),
     setup({ el, App, props, plugin }) {
+        installCsrfHeader(props.initialPage.props.csrf_token);
+
         createApp({ render: () => h(App, props) })
             .use(plugin)
             .use(ZiggyVue)

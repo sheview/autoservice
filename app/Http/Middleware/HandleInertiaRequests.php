@@ -54,6 +54,9 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // Sent back with every Inertia request as X-CSRF-TOKEN (resources/js/lib/csrfHeader.ts), so a
+            // stale XSRF-TOKEN cookie left in the browser cannot make forms fail as "page expired".
+            'csrf_token' => fn () => $request->hasSession() ? $request->session()->token() : null,
             'auth' => [
                 'user' => $user,
                 // The UI uses these only to show or hide things; the server always checks again.

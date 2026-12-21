@@ -36,3 +36,8 @@ it('sends an expired DELETE back with 303, so the browser does not repeat the DE
         ->assertStatus(303)
         ->assertRedirect(url('/dashboard'));
 });
+
+it('gives every page its CSRF token, which the browser sends back as X-CSRF-TOKEN', function () {
+    $this->get('/login')
+        ->assertInertia(fn ($page) => $page->where('csrf_token', session()->token()));
+});
