@@ -51,7 +51,6 @@ Route::middleware(['auth', 'verified', 'module:inventory'])->name('inventory.')-
     Route::post('purchase-requests/{purchase_request}/move-batch', [PurchaseRequestController::class, 'moveBatch'])->name('purchase-requests.move-batch');
     // Deliveries (some or all of it, several times) and registering what came as assets / parts.
     Route::post('purchase-requests/{purchase_request}/receipts', [PurchaseReceiptController::class, 'store'])->name('purchase-requests.receipts.store');
-    Route::post('purchase-requests/{purchase_request}/hand-out', [PurchaseReceiptController::class, 'handOut'])->name('purchase-requests.hand-out');
     Route::post('purchase-requests/{purchase_request}/receipts/{receipt}/register', [PurchaseReceiptController::class, 'register'])
         ->whereNumber('receipt')->name('purchase-requests.receipts.register');
     Route::get('purchase-requests/{purchase_request}/replaced-photo', [PurchaseRequestController::class, 'replacedPhoto'])->name('purchase-requests.replaced-photo');

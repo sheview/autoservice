@@ -45,9 +45,13 @@ class SavePurchaseRequest
                 'customer_name' => ($data['for_internal'] ?? false) ? null : ($data['customer_name'] ?? null),
                 'ticket_id' => $data['ticket_id'] ?? null,
                 'replaced_serial' => ItemPurpose::needsEvidence($purpose) ? ($data['replaced_serial'] ?? null) : null,
-                'item_kind' => $data['item_kind'] ?? null,
-                // A category only for an asset.
-                'asset_category_id' => ($data['item_kind'] ?? null) === PurchaseRequest::KIND_ASSET ? ($data['asset_category_id'] ?? null) : null,
+                // What it becomes once it arrives: said only by the system (a backordered part); the
+                // buyer picks it when receiving. A request changed by its requester keeps what it had.
+                ...(array_key_exists('item_kind', $data) ? [
+                    'item_kind' => $data['item_kind'],
+                    // A category only for an asset.
+                    'asset_category_id' => $data['item_kind'] === PurchaseRequest::KIND_ASSET ? ($data['asset_category_id'] ?? null) : null,
+                ] : []),
                 'links' => array_values(array_filter(array_map('trim', $data['links'] ?? []))),
             ];
 

@@ -25,8 +25,6 @@ const props = defineProps<{
     source: { id: number; ulid: string; request_no: string } | null;
     // A new request goes to the central purchaser of the checkout group (its name), not this company.
     central?: string | null;
-    // Asset categories, for what it goes into the system as; none = assets are off.
-    categories: { id: number; name: string }[];
     maxLinks: number;
     // Projects (MA contracts) an item can be for, with their customer.
     contracts: ItemPurposeContract[];
@@ -52,8 +50,6 @@ type ExtraItem = {
     unit_price: string | number;
     description: string;
     links: string[];
-    item_kind: 'asset' | 'part' | null;
-    asset_category_id: number | null;
     // What it is for, for whom and on which job.
     about: ItemPurposeValue;
 };
@@ -83,8 +79,6 @@ const form = useForm({
     reason: props.request?.reason ?? '',
     needed_by: props.request?.needed_by ?? '',
     checkout_request_id: props.source?.id ?? null,
-    item_kind: (props.request?.item_kind ?? null) as 'asset' | 'part' | null,
-    asset_category_id: props.request?.asset_category_id ?? (null as number | null),
     attachments: [] as File[],
     // More items asked for on the same form (a new request only): each becomes its own request in one batch.
     extra_items: [] as ExtraItem[],
@@ -102,8 +96,6 @@ const addItem = () =>
         unit_price: '',
         description: '',
         links: [''],
-        item_kind: null,
-        asset_category_id: null,
         // For what the item before is for (change only what differs).
         about: purposeLike(form.extra_items.at(-1)?.about ?? firstAbout.value),
     });
@@ -114,9 +106,9 @@ const removeExtraLink = (item: ExtraItem, index: number) => {
     if (item.links.length === 0) item.links.push('');
 };
 
-// A suggestion picked for the item name: its unit, price and kind; its description and links
-// only where nothing is written yet.
-type ItemFields = Pick<ExtraItem, 'unit' | 'unit_price' | 'description' | 'links' | 'item_kind' | 'asset_category_id'>;
+// A suggestion picked for the item name: its unit and price; its description and links only where
+// nothing is written yet. (What it goes into stock as is the buyer's pick when it arrives.)
+type ItemFields = Pick<ExtraItem, 'unit' | 'unit_price' | 'description' | 'links'>;
 
 // One item's purpose fields as sent (the photo only when a new one was picked).
 const aboutData = (about: ItemPurposeValue) => ({
@@ -132,13 +124,6 @@ const aboutData = (about: ItemPurposeValue) => ({
 const applySuggestion = (item: ItemFields, suggestion: PurchaseItemSuggestion) => {
     if (suggestion.unit) item.unit = suggestion.unit;
     if (suggestion.unit_price !== null) item.unit_price = suggestion.unit_price;
-    if (
-        suggestion.item_kind === 'part' ||
-        (suggestion.item_kind === 'asset' && props.categories.some((c) => c.id === suggestion.asset_category_id))
-    ) {
-        item.item_kind = suggestion.item_kind;
-        item.asset_category_id = suggestion.asset_category_id;
-    }
     if (!item.description.trim() && suggestion.description) item.description = suggestion.description;
     if (item.links.every((link) => !link.trim()) && suggestion.links.length) item.links = suggestion.links.slice(0, props.maxLinks);
 };
@@ -267,36 +252,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                     :errors="purposeErrors('')"
                 />
 
-                <!-- What it goes into the system as when it arrives -->
-                <section class="space-y-2">
-                    <Label>{{ t('purchase_requests.kind.label') }}</Label>
-                    <div class="flex flex-wrap gap-4 text-sm">
-                        <label class="flex items-center gap-2"
-                            ><input v-model="form.item_kind" type="radio" :value="null" /> {{ t('purchase_requests.kind.none') }}</label
-                        >
-                        <label v-if="categories.length" class="flex items-center gap-2"
-                            ><input v-model="form.item_kind" type="radio" value="asset" /> {{ t('purchase_requests.kind.asset') }}</label
-                        >
-                        <label class="flex items-center gap-2"
-                            ><input v-model="form.item_kind" type="radio" value="part" /> {{ t('purchase_requests.kind.part') }}</label
-                        >
-                    </div>
-                    <div v-if="form.item_kind === 'asset'" class="max-w-sm">
-                        <select
-                            v-model="form.asset_category_id"
-                            required
-                            :aria-label="t('purchase_requests.kind.category')"
-                            class="shadow-xs h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                        >
-                            <option :value="null" disabled>{{ t('purchase_requests.kind.choose_category') }}</option>
-                            <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-                        </select>
-                        <InputError :message="form.errors.asset_category_id" />
-                    </div>
-                    <p class="text-xs text-muted-foreground">{{ t('purchase_requests.kind.hint') }}</p>
-                    <InputError :message="form.errors.item_kind" />
-                </section>
-
                 <section class="space-y-2">
                     <Label>{{ t('purchase_requests.links') }}<span class="text-red-600"> *</span></Label>
                     <p class="text-xs text-muted-foreground">{{ t('purchase_requests.links_hint', { max: maxLinks }) }}</p>
@@ -371,36 +326,13 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                                 <Input :id="`extra_${index}_price`" v-model="item.unit_price" type="number" min="0" step="0.01" />
                                 <InputError :message="itemError(index, 'unit_price')" />
                             </div>
-                            <div class="grid content-start gap-2">
-                                <Label :for="`extra_${index}_kind`">{{ t('purchase_requests.kind.label') }}</Label>
-                                <select
-                                    :id="`extra_${index}_kind`"
-                                    v-model="item.item_kind"
-                                    class="shadow-xs h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                                >
-                                    <option :value="null">{{ t('purchase_requests.kind.none') }}</option>
-                                    <option v-if="categories.length" value="asset">{{ t('purchase_requests.kind.asset') }}</option>
-                                    <option value="part">{{ t('purchase_requests.kind.part') }}</option>
-                                </select>
-                                <select
-                                    v-if="item.item_kind === 'asset'"
-                                    v-model="item.asset_category_id"
-                                    required
-                                    :aria-label="t('purchase_requests.kind.category')"
-                                    class="shadow-xs h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                                >
-                                    <option :value="null" disabled>{{ t('purchase_requests.kind.choose_category') }}</option>
-                                    <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-                                </select>
-                                <InputError :message="itemError(index, 'asset_category_id')" />
-                            </div>
                         </div>
                         <ItemPurposeFields
                             :id="`extra_${index}`"
                             v-model="item.about"
                             :purposes="purposes"
                             :customers="customers"
-                    :contracts="contracts"
+                            :contracts="contracts"
                             :tickets-url="ticketsUrl"
                             :errors="purposeErrors(`extra_items.${index}.`)"
                         />

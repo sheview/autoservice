@@ -16,7 +16,7 @@ import { t } from '@/lib/i18n';
 import { pendingPhotos } from '@/lib/photoUpload';
 import { similarBrand, type BrandUse } from '@/lib/similarBrand';
 import type { BreadcrumbItem } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ChevronDown, Plus, X } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
@@ -88,6 +88,10 @@ const props = defineProps<{
     subtypes: string[];
     // The most used values, as buttons under their fields (sub-types per category).
     picks: { units: string[]; departments: string[]; subtypes: { category_id: number; name: string }[] };
+    // Creating only: whose stock it goes into, when the user may pick another company of the group
+    // (none = only their own). The lists above are those of the company picked.
+    companies?: { ulid: string; name: string; current: boolean }[];
+    company?: string | null;
 }>();
 
 const title = props.asset ? t('assets.edit') : t('assets.create');
@@ -159,17 +163,45 @@ type AssetDuplicate = {
     url: string | null;
     copy_url: string | null;
 };
-const duplicates = useDuplicates<AssetDuplicate>('asset.assets.duplicates', () => ({
-    property_no: form.property_no,
-    ip_address: form.ip_address,
-    mac_address: form.mac_address,
-    name: form.name,
-    brand: form.brand,
-    model: form.model,
-    customer_id: form.owner === 'customer' ? form.customer_id : null,
-    serials: form.serials.map((row) => row.value.trim()).filter((value) => value !== ''),
-    except: props.asset?.ulid,
-}));
+// The company picked when it is not the one worked in (another company's stock).
+const otherCompany = computed(() => props.companies?.find((company) => company.ulid === props.company && !company.current) ?? null);
+
+const duplicates = useDuplicates<AssetDuplicate>('asset.assets.duplicates', () =>
+    otherCompany.value
+        ? {}
+        : {
+              property_no: form.property_no,
+              ip_address: form.ip_address,
+              mac_address: form.mac_address,
+              name: form.name,
+              brand: form.brand,
+              model: form.model,
+              customer_id: form.owner === 'customer' ? form.customer_id : null,
+              serials: form.serials.map((row) => row.value.trim()).filter((value) => value !== ''),
+              except: props.asset?.ulid,
+          },
+);
+
+// Another company: its lists come with the page (kept typing what was typed); what belongs to a company is picked again.
+const pickCompany = (ulid: string) => {
+    const current = props.companies?.find((company) => company.ulid === ulid)?.current ?? true;
+    router.get(route('asset.assets.create'), current ? {} : { company: ulid }, { preserveState: true, preserveScroll: true, replace: true });
+};
+watch(
+    () => props.company,
+    () => {
+        form.category_id = null;
+        form.branch_id = props.branches.length === 1 ? props.branches[0].id : null;
+        form.location = '';
+        form.storage_location_id = null;
+        typingLocation.value = false;
+        form.owner = props.customers.length ? '' : 'company';
+        form.customer_id = null;
+        if (!props.statuses.includes(form.status)) form.status = 'in_use';
+        form.specs = {};
+        form.clearErrors();
+    },
+);
 const duplicateMatches = computed<DuplicateMatch[]>(() =>
     duplicates.value.map((asset) => ({
         key: asset.ulid,
@@ -397,6 +429,7 @@ const submit = () => {
         serials: data.serials.map((row) => row.value.trim()).filter((value) => value !== ''),
         customer_id: data.owner === 'customer' ? data.customer_id : null,
         contract_ids: props.asset ? [] : data.contract_ids.filter((id) => contractChoices.value.some((c) => c.id === id)),
+        stock_company: otherCompany.value ? props.company : null,
         quantity: requiresSerial.value ? null : data.quantity,
         unit: requiresSerial.value ? null : data.unit,
     });
@@ -455,6 +488,23 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
             </p>
 
             <form ref="formEl" class="space-y-8" novalidate @submit.prevent="submit">
+                <!-- Creating only: into the stock of the company worked in, or of another company of the group -->
+                <section v-if="!asset && companies?.length" class="space-y-2 rounded-md border p-4">
+                    <Label for="stock_company">{{ t('assets.stock_company') }}</Label>
+                    <select
+                        id="stock_company"
+                        :value="company"
+                        :class="selectClass"
+                        @change="pickCompany(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option v-for="c in companies" :key="c.ulid" :value="c.ulid">{{ c.name }}</option>
+                    </select>
+                    <p v-if="otherCompany" class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        {{ t('assets.stock_company_other', { company: otherCompany.name }) }}
+                    </p>
+                    <p v-else class="text-xs text-muted-foreground">{{ t('assets.stock_company_hint') }}</p>
+                </section>
+
                 <section class="space-y-4">
                     <h3 class="text-sm font-semibold">{{ t('assets.general') }}</h3>
                     <div class="grid gap-6 sm:grid-cols-2">
@@ -876,7 +926,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </details>
 
                 <!-- Creating only: photos last, taken once the form is filled in; uploaded once the asset is saved -->
-                <section v-if="!asset" class="space-y-2">
+                <section v-if="!asset && !otherCompany" class="space-y-2">
                     <h3 class="text-sm font-semibold">{{ t('photos.title') }}</h3>
                     <PhotoPicker v-model="photos" />
                 </section>

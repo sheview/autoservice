@@ -13,7 +13,9 @@ use App\Modules\Contract\Actions\EditableContracts;
 use App\Modules\Document\Support\Attachments;
 use App\Modules\Identity\Support\DataScope;
 use App\Modules\Identity\Support\PermissionCatalog;
+use App\Modules\Platform\CrossTenant\StockCompanies;
 use App\Modules\Platform\Support\Money;
+use App\Modules\Tenancy\Models\Tenant;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -38,8 +40,43 @@ class AssetRequest extends FormRequest
 
     private ?AssetCategory $category = null;
 
+    /** A new asset for the stock of another company of the group (stock_company), or null. */
+    private ?Tenant $stockCompany = null;
+
+    /** For another company: whether the user may add assets, decided in their own company. */
+    private bool $mayCreate = false;
+
+    /**
+     * For another company (stock_company), everything is checked inside it: its categories,
+     * locations, branches, codes and serials. The user's permissions are their own company's,
+     * read before moving there.
+     */
+    public function validateResolved(): void
+    {
+        $stock = app(StockCompanies::class);
+        $this->stockCompany = $this->route('asset') instanceof Asset ? null : $stock->target($this->user(), $this->input('stock_company'), 'asset');
+        if ($this->stockCompany === null) {
+            parent::validateResolved();
+
+            return;
+        }
+
+        $this->mayCreate = $this->user()->can('create', Asset::class);
+        $stock->run($this->user(), $this->stockCompany, fn () => parent::validateResolved());
+    }
+
+    /** The other company the new asset goes into; null = the company being worked in. */
+    public function stockCompany(): ?Tenant
+    {
+        return $this->stockCompany;
+    }
+
     public function authorize(): bool
     {
+        if ($this->stockCompany !== null) {
+            return $this->mayCreate;
+        }
+
         $asset = $this->route('asset');
 
         return $asset instanceof Asset
@@ -85,7 +122,9 @@ class AssetRequest extends FormRequest
     public function rules(): array
     {
         $asset = $this->route('asset');
-        $statuses = $asset ? Asset::STATUSES : [...Asset::STATUSES, ...array_keys(self::HANDED_OUT)];
+        // Into another company's stock: the company's own, in its store (no customer, contract or holder of ours).
+        $other = $this->stockCompany !== null;
+        $statuses = $asset || $other ? Asset::STATUSES : [...Asset::STATUSES, ...array_keys(self::HANDED_OUT)];
         $handedOut = 'in:'.implode(',', array_keys(self::HANDED_OUT));
 
         return [
@@ -102,7 +141,7 @@ class AssetRequest extends FormRequest
             'mac_address' => ['nullable', 'regex:/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/'],
             'used_by' => ['nullable', 'string', 'max:255'],
             'department' => ['nullable', 'string', 'max:255'],
-            'owner' => ['required', Rule::in(self::OWNERS)],
+            'owner' => ['required', Rule::in($other ? ['company'] : self::OWNERS)],
             'customer_id' => ['nullable', 'required_if:owner,customer', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             // Empty = next code of the category. Unique including deleted assets.
             'asset_code' => ['nullable', 'string', 'max:50', Rule::unique('assets', 'asset_code')->ignore($asset?->id)],
@@ -132,7 +171,7 @@ class AssetRequest extends FormRequest
             // Files attached when saving (more can be added on the asset page).
             ...Attachments::rules(),
             // Creating only: contracts of its customer to put it into (checked in after()).
-            'contract_ids' => [$asset ? 'prohibited' : 'nullable', 'array', 'max:20'],
+            'contract_ids' => [$asset || $other ? 'prohibited' : 'nullable', 'array', 'max:20'],
             'contract_ids.*' => ['integer', 'distinct'],
         ];
     }
@@ -213,7 +252,8 @@ class AssetRequest extends FormRequest
             function (Validator $validator) {
                 $user = $this->user();
                 $permission = $this->route('asset') instanceof Asset ? 'assets.update' : 'assets.create';
-                if (DataScope::of($user, $permission) === PermissionCatalog::SCOPE_ALL) {
+                // Another company's branches are not the user's: any of them.
+                if ($this->stockCompany !== null || DataScope::of($user, $permission) === PermissionCatalog::SCOPE_ALL) {
                     return;
                 }
 

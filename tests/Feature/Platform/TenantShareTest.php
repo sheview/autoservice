@@ -254,12 +254,16 @@ it('takes a lent asset back into the stock of the company that lent it', functio
     ($this->group)([$this->a, $this->b]);
     $switch = asTenant($this->b, fn () => Asset::where('name', 'Spare Switch')->first());
 
-    $this->actingAs($this->tech)->post('/shared-search/requests', [
-        'company' => $this->b->id,
-        'items' => [['item_type' => 'asset', 'id' => $switch->id, 'qty' => 1, 'checkout_type' => 'loan', 'due_return_date' => now()->addWeek()->toDateString()]],
-    ])->assertSessionHasNoErrors();
+    $loan = ['company' => $this->b->id,
+        'items' => [['item_type' => 'asset', 'id' => $switch->id, 'qty' => 1, 'checkout_type' => 'loan', 'due_return_date' => now()->addWeek()->toDateString()]]];
+    // As within the company: a ticket of ours, or the paper job sheet.
+    $this->actingAs($this->tech)->post('/shared-search/requests', $loan)->assertSessionHasErrors('work_orders');
+    expect(asTenant($this->b, fn () => CheckoutRequest::count()))->toBe(0);
+    $this->actingAs($this->tech)->post('/shared-search/requests', [...$loan, 'work_orders' => [workOrderFile()]])->assertSessionHasNoErrors();
     $request = asTenant($this->b, fn () => CheckoutRequest::with('items')->first());
     $line = $request->items->first();
+    // The job sheet stays with the request there, for B's approver and store.
+    expect(asTenant($this->b, fn () => $request->getMedia(CheckoutRequest::WORK_ORDERS)->count()))->toBe(1);
 
     $this->actingAs($this->adminB)->post("/checkout-requests/{$request->ulid}/approve")->assertSessionHasNoErrors();
     $this->actingAs($this->adminB)->post("/checkout-items/{$line->id}/fulfill", ['qty' => 1])->assertSessionHasNoErrors();
@@ -346,14 +350,14 @@ it('asks only companies of the group', function () {
     ($this->group)([$this->a, $this->b]);
     $partC = asTenant($this->c, fn () => createPart(['code' => 'C-01'], 3));
 
-    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->c->id, 'items' => [['item_type' => 'part', 'id' => $partC->id, 'qty' => 1]]])
+    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->c->id, 'ticket_id' => $this->ticket->id, 'items' => [['item_type' => 'part', 'id' => $partC->id, 'qty' => 1]]])
         ->assertForbidden();
     expect(asTenant($this->c, fn () => CheckoutRequest::count()))->toBe(0);
 
     // Outside the group altogether, A reaches nobody.
     ($this->group)([$this->b, $this->c]);
     $partB = asTenant($this->b, fn () => Part::first());
-    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->b->id, 'items' => [['item_type' => 'part', 'id' => $partB->id, 'qty' => 1]]])
+    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->b->id, 'ticket_id' => $this->ticket->id, 'items' => [['item_type' => 'part', 'id' => $partB->id, 'qty' => 1]]])
         ->assertForbidden();
 });
 

@@ -23,7 +23,7 @@ beforeEach(function () {
     // A purchase request for parts, approved.
     $this->approved = function (array $data = []) {
         $this->actingAs($this->buyer)->post('/purchase-requests', [
-            'purpose' => 'delivery', 'for_internal' => true, 'item_name' => 'SSD 1TB', 'quantity' => 3, 'unit' => 'pcs', 'unit_price' => '2500', 'reason' => 'stock', 'item_kind' => 'part',
+            'purpose' => 'delivery', 'for_internal' => true, 'item_name' => 'SSD 1TB', 'quantity' => 3, 'unit' => 'pcs', 'unit_price' => '2500', 'reason' => 'stock',
             'links' => ['https://shop.example.com/ssd'], 'needed_by' => now()->addWeek()->toDateString(), ...$data,
         ])->assertSessionHasNoErrors();
         $pr = PurchaseRequest::latest('id')->first();
@@ -60,7 +60,7 @@ it('receives straight into stock: serials for a tracked part, a quantity for the
 
 it('receives a tracked part from a purchase request with one serial per unit, in several deliveries', function () {
     $pr = ($this->approved)();
-    $post = fn (array $data) => $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts", $data + ['part_id' => $this->ssd->id]);
+    $post = fn (array $data) => $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts", $data + ['item_kind' => 'part', 'part_id' => $this->ssd->id]);
 
     // Too few serials: nothing is recorded at all.
     $post(['quantity' => 2, 'serials' => 'S-1'])->assertSessionHasErrors('serials');
@@ -81,7 +81,7 @@ it('receives a tracked part from a purchase request with one serial per unit, in
 it('makes a new part tracked by serial from a delivery when asked', function () {
     $pr = ($this->approved)(['item_name' => 'PSU 650W']);
 
-    $this->actingAs($this->admin)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'serials' => "P-1\nP-2", 'part_code' => 'PSU650', 'track_serial' => true])
+    $this->actingAs($this->admin)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'serials' => "P-1\nP-2", 'item_kind' => 'part', 'part_code' => 'PSU650', 'track_serial' => true])
         ->assertSessionHasNoErrors();
 
     $part = Part::where('code', 'PSU650')->sole();
@@ -104,7 +104,7 @@ it('registers a received delivery into a tracked part later, refusing a wrong nu
     expect($this->cable->fresh()->qty_on_hand)->toBe(2);
 });
 
-it('hands a tracked part bought for a job to whoever asked, with the very pieces of the delivery', function () {
+it('lets whoever asked take out a tracked part bought for a job, with the very pieces of the delivery', function () {
     $desk = userWithRole('helpdesk');
     $ticket = openTicket($desk);
     // Something already in stock that must not be the one handed over.
@@ -116,10 +116,20 @@ it('hands a tracked part bought for a job to whoever asked, with the very pieces
     ]);
     $draft = CheckoutRequest::latest('id')->first();
     $pr = ($this->approved)(['checkout_request_id' => $draft->id, 'quantity' => 2]);
-    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'serials' => "NEW-1\nNEW-2", 'part_id' => $this->ssd->id])
+    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'serials' => "NEW-1\nNEW-2", 'item_kind' => 'part', 'part_id' => $this->ssd->id])
         ->assertSessionHasNoErrors();
 
-    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertSessionHasNoErrors();
+    // Whoever asked takes it out for the job (approved at once: bought on an approved purchase);
+    // the store hands out the pieces of that delivery.
+    $this->actingAs($desk)->post('/checkout-requests', [
+        'borrower_user_id' => $desk->id, 'purpose' => 'Disk for job', 'submit' => true, 'ticket_id' => $ticket->id,
+        'items' => [['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'part', 'part_id' => $this->ssd->id, 'qty' => 2, 'purchase_request_id' => $pr->id]],
+    ])->assertSessionHasNoErrors();
+    $item = CheckoutRequest::latest('id')->first()->items()->sole();
+    expect($item->request->status)->toBe('approved');
+    $this->actingAs($this->buyer)->post("/checkout-items/{$item->id}/fulfill", [
+        'qty' => 2, 'unit_ids' => PartUnit::whereIn('serial_number', ['NEW-1', 'NEW-2'])->pluck('id')->all(),
+    ])->assertSessionHasNoErrors();
 
     expect(PartUnit::where('status', 'issued')->pluck('serial_number')->sort()->values()->all())->toBe(['NEW-1', 'NEW-2'])
         ->and(PartUnit::where('serial_number', 'OLD-1')->value('status'))->toBe('in_stock')

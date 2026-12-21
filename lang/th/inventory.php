@@ -27,7 +27,6 @@ return [
             'part' => 'รับเข้าคลังอะไหล่ :qty :unit แล้ว',
         ],
         'issued_note' => 'เบิกออก :qty :unit (รวม :total จาก :of)',
-        'handed_out' => 'ส่งให้ผู้ขอแล้ว ตามใบเบิก :no',
         'moved' => [
             'approve' => 'อนุมัติ :no แล้ว',
             'reject' => 'ไม่อนุมัติ :no แล้ว',
@@ -71,6 +70,7 @@ return [
 
     'parts' => [
         'created' => 'เพิ่มอะไหล่เรียบร้อยแล้ว',
+        'created_for' => 'เพิ่มอะไหล่ :code เข้าสต๊อกของ :company เรียบร้อยแล้ว',
         'initial_note' => 'รับเข้าตอนสร้างรายการ',
         'duplicate_name' => 'ชื่อซ้ำกับอะไหล่ :code :name',
         'duplicate_part_number' => 'Part number ซ้ำกับอะไหล่ :code :name',

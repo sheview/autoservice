@@ -9,7 +9,6 @@ use App\Modules\Asset\Actions\BackorderCheckoutItem;
 use App\Modules\Asset\Actions\CancelCheckoutRequest;
 use App\Modules\Asset\Actions\ConfirmCheckoutReceipt;
 use App\Modules\Asset\Actions\FulfillCheckoutItem;
-use App\Modules\Asset\Actions\HandOutPurchase;
 use App\Modules\Asset\Actions\IpRecord;
 use App\Modules\Asset\Actions\RejectCheckoutRequest;
 use App\Modules\Asset\Actions\ReleaseIp;
@@ -923,17 +922,17 @@ class SampleCompanySeeder extends Seeder
         $move->handle($pr, 'order', $this->admin(), 'สั่งซื้อจาก บริษัท ไอทีซัพพลาย จำกัด PO-6910-0012');
 
         // Partly received: one of three notebooks so far.
-        $pr = $ask(['item_name' => 'โน้ตบุ๊กสำรอง Lenovo ThinkPad E14', 'quantity' => 3, 'unit' => 'เครื่อง', 'unit_price' => 25_000 * 100,
-            'item_kind' => PurchaseRequest::KIND_ASSET, 'asset_category_id' => $category('NB')], 9);
+        $pr = $ask(['item_name' => 'โน้ตบุ๊กสำรอง Lenovo ThinkPad E14', 'quantity' => 3, 'unit' => 'เครื่อง', 'unit_price' => 25_000 * 100], 9);
         $this->at(8);
         $move->handle($pr, 'approve', $this->admin());
         $this->at(8, 14);
         $move->handle($pr, 'order', $this->admin(), 'PO-6910-0009');
         $this->at(3, 11);
         $receive->handle($pr, ['quantity' => 1, 'brand' => 'Lenovo', 'model' => 'ThinkPad E14 Gen 5', 'unit_price' => 24_500 * 100,
-            'serials' => ['PF4XK1A1'], 'note' => 'ทยอยส่ง', 'location' => 'ห้องเก็บของ สำนักงานใหญ่'], $this->admin());
+            'serials' => ['PF4XK1A1'], 'note' => 'ทยอยส่ง', 'location' => 'ห้องเก็บของ สำนักงานใหญ่',
+            'item_kind' => PurchaseRequest::KIND_ASSET, 'asset_category_id' => $category('NB')], $this->admin());
 
-        // Received in full, not yet put into the system (what it becomes was not said).
+        // Received in full, not yet put into the system (as deliveries were before they went in by themselves).
         $pr = $ask(['item_name' => 'ชุดเครื่องมือเข้าหัวสาย LAN', 'quantity' => 2, 'unit' => 'ชุด', 'unit_price' => 1_200 * 100], 7);
         $this->at(6);
         $move->handle($pr, 'approve', $this->admin());
@@ -941,26 +940,45 @@ class SampleCompanySeeder extends Seeder
         $receive->handle($pr, ['quantity' => 2, 'brand' => 'Fluke', 'model' => 'Pro3000', 'unit_price' => 1_150 * 100], $this->admin());
 
         // Registered as stock of a part.
-        $pr = $ask(['item_name' => 'RAM DDR4 8GB 2666', 'quantity' => 10, 'unit' => 'ชิ้น', 'unit_price' => 890 * 100,
-            'item_kind' => PurchaseRequest::KIND_PART], 7);
+        $pr = $ask(['item_name' => 'RAM DDR4 8GB 2666', 'quantity' => 10, 'unit' => 'ชิ้น', 'unit_price' => 890 * 100], 7);
         $this->at(6);
         $move->handle($pr, 'approve', $this->admin());
         $this->at(3, 15);
         $receive->handle($pr, ['quantity' => 10, 'brand' => 'Kingston', 'model' => 'KVR26N19S8/8', 'unit_price' => 870 * 100,
-            'part_id' => Part::query()->where('code', 'RAM-DDR4-8G')->value('id')], $this->admin());
+            'item_kind' => PurchaseRequest::KIND_PART, 'part_id' => Part::query()->where('code', 'RAM-DDR4-8G')->value('id')], $this->admin());
 
-        // Registered as assets, then handed to the technician who asked: issued.
-        $pr = $ask(['item_name' => 'UPS APC Back-UPS 1100VA', 'quantity' => 2, 'unit' => 'เครื่อง', 'unit_price' => 4_590 * 100,
-            'item_kind' => PurchaseRequest::KIND_ASSET, 'asset_category_id' => $category('UPS')], 8);
+        // Registered as assets, then taken out by the technician who asked, with the job sheet: issued.
+        $pr = $ask(['item_name' => 'UPS APC Back-UPS 1100VA', 'quantity' => 2, 'unit' => 'เครื่อง', 'unit_price' => 4_590 * 100], 8);
         $this->at(7);
         $move->handle($pr, 'approve', $this->admin());
         $this->at(3, 11);
         $receive->handle($pr, ['quantity' => 2, 'brand' => 'APC', 'model' => 'BX1100LI-MS', 'serials' => ['3B2311X10001', '3B2311X10002'],
-            'location' => 'คลังสาขาเชียงใหม่'], $this->admin());
+            'location' => 'คลังสาขาเชียงใหม่', 'item_kind' => PurchaseRequest::KIND_ASSET, 'asset_category_id' => $category('UPS')], $this->admin());
         $this->at(2, 10);
         $lines = app(PurchaseIssueLines::class)->handle($pr->fresh()->ulid, $this->admin());
         if ($lines !== null) {
-            app(HandOutPurchase::class)->handle($lines, $this->admin());
+            $asker = $this->tech1();
+            $checkout = app(SaveCheckoutRequest::class)->handle(null, [
+                'borrower_user_id' => $asker->id,
+                'contract_id' => $lines['contract_id'],
+                'purpose' => "ติดตั้งตามใบขอซื้อ {$lines['pr_no']}",
+                'work_orders' => [$this->workOrderScan()],
+                'items' => array_map(fn (array $line) => [
+                    'item_type' => $line['item_type'],
+                    'asset_id' => $line['item_type'] === CheckoutItem::TYPE_ASSET ? $line['id'] : null,
+                    'part_id' => $line['item_type'] === CheckoutItem::TYPE_PART ? $line['id'] : null,
+                    'checkout_type' => CheckoutItem::ISSUE,
+                    'qty' => $line['qty'],
+                    'purchase_request_id' => $lines['id'],
+                    'purpose' => 'delivery',
+                    'for_internal' => true,
+                ], $lines['lines']),
+            ], $asker);
+            // Bought on an approved purchase: approved at once; the store hands it out.
+            $checkout = app(SubmitCheckoutRequest::class)->handle($checkout, $asker);
+            foreach ($checkout->items()->orderBy('id')->get() as $item) {
+                app(FulfillCheckoutItem::class)->handle($item, $item->remaining(), $this->admin());
+            }
         }
 
         Carbon::setTestNow($this->realNow);

@@ -68,19 +68,25 @@ it('sends the purchase requests of the group to the central purchaser, which buy
     $move('order', 'PO-1');
     expect(($this->todo)($this->tech))->toBe([['shared', 'shared_purchase_ordered']]);
 
-    // Received into B's stock (a new part of B), not handed out yet.
-    $this->actingAs($this->adminB)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 2, 'item_kind' => 'part'])->assertSessionHasNoErrors();
-    expect(($this->todo)($this->tech))->toBe([['shared', 'shared_purchase_arrived']])
-        ->and(asTenant($this->b, fn () => (int) Part::sole()->qty_on_hand))->toBe(2)
-        ->and(Part::count())->toBe(0);
-
-    // Handed to A's technician from B's stock, on an issue request of B made by name; A follows it.
-    $this->actingAs($this->adminB)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertSessionHasNoErrors();
-    $checkout = asTenant($this->b, fn () => CheckoutRequest::sole());
-    expect($checkout->only(['borrower_name', 'ticket_id']))->toBe(['borrower_name' => 'Tech A (Default)', 'ticket_id' => null])
-        ->and(asTenant($this->b, fn () => (int) Part::sole()->qty_on_hand))->toBe(0)
-        ->and(asTenant($this->b, fn () => $pr->fresh()->status))->toBe('issued')
+    // Received into B's stock (a new part of B), partly then all: then the purchase is done with.
+    $this->actingAs($this->adminB)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 1, 'item_kind' => 'part'])->assertSessionHasNoErrors();
+    expect(($this->todo)($this->tech))->toBe([['shared', 'shared_purchase_arrived']]);
+    $this->actingAs($this->adminB)->post("/purchase-requests/{$pr->ulid}/receipts", ['quantity' => 1])->assertSessionHasNoErrors();
+    $partB = asTenant($this->b, fn () => Part::sole());
+    expect((int) $partB->qty_on_hand)->toBe(2)
+        ->and(Part::count())->toBe(0)
         ->and(($this->todo)($this->tech))->toBe([]);
+    $this->actingAs($this->adminB)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertNotFound();
+
+    // A's technician asks B for it for the job, like for any of B's stock; B approves and hands it out.
+    $this->actingAs($this->tech)->post('/shared-search/requests', [
+        'company' => $this->b->id, 'ticket_id' => $this->ticket->id, 'items' => [['item_type' => 'part', 'id' => $partB->id, 'qty' => 2]],
+    ])->assertSessionHasNoErrors();
+    $checkout = asTenant($this->b, fn () => CheckoutRequest::sole());
+    expect($checkout->only(['borrower_name', 'ticket_id']))->toBe(['borrower_name' => 'Tech A (Default)', 'ticket_id' => null]);
+    $this->actingAs($this->adminB)->post("/checkout-requests/{$checkout->ulid}/approve")->assertSessionHasNoErrors();
+    $this->actingAs($this->adminB)->post('/checkout-items/'.asTenant($this->b, fn () => $checkout->items()->sole()->id).'/fulfill', ['qty' => 2])->assertSessionHasNoErrors();
+    expect(asTenant($this->b, fn () => (int) $partB->fresh()->qty_on_hand))->toBe(0);
     $this->actingAs($this->tech)->get("/tickets/{$this->ticket->ulid}")->assertInertia(fn (Assert $page) => $page
         ->where('sharedRequests', fn ($rows) => collect($rows)->pluck('type')->sort()->values()->all() === ['checkout', 'purchase']));
 });
@@ -129,7 +135,7 @@ it('lets the purchaser and the companies without one buy for themselves', functi
 it('sums up on the issue/loan page what was asked of the group, for the asker and for the approvers', function () {
     ($this->group)([$this->a, $this->b], $this->b);
     $part = asTenant($this->b, fn () => createPart(['code' => 'SFP-01', 'name' => 'SFP 10G'], 3));
-    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->b->id, 'items' => [['item_type' => 'part', 'id' => $part->id, 'qty' => 1]]])
+    $this->actingAs($this->tech)->post('/shared-search/requests', ['company' => $this->b->id, 'ticket_id' => $this->ticket->id, 'items' => [['item_type' => 'part', 'id' => $part->id, 'qty' => 1]]])
         ->assertSessionHasNoErrors();
     $this->actingAs($this->tech)->post('/purchase-requests', $this->payload)->assertSessionHasNoErrors();
     $other = userWithRole('technician', ['name' => 'Tech Two']);

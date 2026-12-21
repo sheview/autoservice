@@ -17,7 +17,10 @@ use Illuminate\Support\Collection;
 class CheckoutGroup
 {
     /** What the group gives one another: and only the group. */
-    public const ABILITIES = ['parts.view', 'assets.view', 'parts.request', 'assets.request', self::PURCHASE];
+    public const ABILITIES = ['parts.view', 'assets.view', 'parts.request', 'assets.request', self::STOCK, self::PURCHASE];
+
+    /** Adding a new part or asset straight into another company's stock (StockCompanies). */
+    public const STOCK = 'stock.add';
 
     /** Asking the central purchaser to buy: given only towards it (purchaser()). */
     public const PURCHASE = 'purchases.request';

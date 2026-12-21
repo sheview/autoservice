@@ -5,7 +5,9 @@ namespace App\Modules\Platform\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Asset\Actions\CategoryNames;
 use App\Modules\Asset\Actions\SharedAssetSearch;
+use App\Modules\Asset\Http\Requests\CheckoutRequestForm;
 use App\Modules\Asset\Models\CheckoutItem;
+use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Document\Http\Concerns\ServesPhotoSlots;
 use App\Modules\Inventory\Actions\SharedPartSearch;
 use App\Modules\Platform\Actions\SharedItemPhoto;
@@ -148,7 +150,13 @@ class SharedSearchController extends Controller
             'items.*.checkout_type' => ['nullable', Rule::in([CheckoutItem::ISSUE, CheckoutItem::LOAN])],
             'items.*.due_return_date' => ['nullable', 'date', 'after_or_equal:today'],
             'items.*.note' => ['nullable', 'string', 'max:500'],
+            // The paper job sheet, when no ticket of ours is named: one or the other, as within the company.
+            'work_orders' => ['nullable', 'array', 'max:'.CheckoutRequest::MAX_WORK_ORDERS],
+            'work_orders.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.CheckoutRequestForm::WORK_ORDER_KB],
         ], attributes: __('platform.shares.fields'));
+        if (empty($data['ticket_id']) && empty($data['work_orders'])) {
+            throw ValidationException::withMessages(['work_orders' => __('platform.shares.job_required')]);
+        }
 
         $target = Tenant::query()->where('is_platform', false)->find($data['company']);
         abort_if($target === null, 404);
@@ -164,6 +172,8 @@ class SharedSearchController extends Controller
             'purpose' => $data['purpose'] ?? null,
             'needed_by' => $data['needed_by'] ?? null,
             'borrower_phone' => $data['borrower_phone'] ?? null,
+            // Kept with the request there, for its approver and store to see.
+            'work_orders' => array_values($data['work_orders'] ?? []),
             'items' => array_map(fn (array $item) => [
                 'item_type' => $item['item_type'],
                 'asset_id' => $item['item_type'] === CheckoutItem::TYPE_ASSET ? (int) $item['id'] : null,

@@ -3,8 +3,6 @@
 namespace App\Modules\Platform\CrossTenant;
 
 use App\Modules\Asset\Actions\CategoryNames;
-use App\Modules\Asset\Actions\HandOutPurchase;
-use App\Modules\Asset\Models\CheckoutRequest;
 use App\Modules\Identity\Models\User;
 use App\Modules\Inventory\Actions\OpenPurchaseRequests;
 use App\Modules\Inventory\Models\PurchaseRequest;
@@ -18,9 +16,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Central purchasing of the checkout group (CheckoutGroup::purchaser()): the other companies of
  * the group do not buy for themselves; their purchase requests are made in the purchaser company,
- * whose approver decides, whose buyers order and receive into its own stock, and who then hands
- * what came to the person who asked (an issue request there, made by name; SharedRequests shows
- * it to the asking company). A link remembers the asking company's ticket and person.
+ * whose approver decides, whose buyers order and receive into its own stock. The person who asked
+ * then asks that company for it like for any of its stock (SharedRequests). A link remembers the
+ * asking company's ticket and person.
  */
 class SharedPurchases
 {
@@ -116,27 +114,5 @@ class SharedPurchases
             ->where('target_type', CrossTenantLink::TARGET_PURCHASE)
             ->where('target_id', $purchaseRequestId)
             ->first();
-    }
-
-    /**
-     * Hands what a purchase asked for by another company brought to the person who asked: an
-     * issue request here made by name (HandOutPurchase), which the asking company follows like
-     * any request it made here (a link from its ticket to it).
-     *
-     * @param  array<string, mixed>  $lines  from PurchaseIssueLines
-     */
-    public function handOut(array $lines, User $actor, CrossTenantLink $asked): CheckoutRequest
-    {
-        return DB::transaction(function () use ($lines, $actor, $asked) {
-            $checkout = app(HandOutPurchase::class)->handle($lines, $actor, "{$asked->created_by_name} ({$asked->sourceTenant?->name})");
-            CrossTenantLink::create([
-                ...$asked->only(['source_tenant_id', 'source_type', 'source_id', 'source_label', 'target_tenant_id', 'created_by_id', 'created_by_name']),
-                'target_type' => CrossTenantLink::TARGET_CHECKOUT,
-                'target_id' => $checkout->id,
-                'target_label' => $checkout->request_no,
-            ]);
-
-            return $checkout;
-        });
     }
 }

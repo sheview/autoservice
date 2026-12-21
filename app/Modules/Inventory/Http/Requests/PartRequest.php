@@ -6,7 +6,9 @@ use App\Modules\Inventory\Actions\FindDuplicateParts;
 use App\Modules\Inventory\Models\Part;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Support\PartSerials;
+use App\Modules\Platform\CrossTenant\StockCompanies;
 use App\Modules\Platform\Support\Money;
+use App\Modules\Tenancy\Models\Tenant;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -14,8 +16,56 @@ use Illuminate\Validation\Validator;
 
 class PartRequest extends FormRequest
 {
+    /** A new part for the stock of another company of the group (stock_company), or null. */
+    private ?Tenant $stockCompany = null;
+
+    /**
+     * For another company: the user's permissions in their own company, read before moving there.
+     *
+     * @var array<string, bool>
+     */
+    private array $homeCan = [];
+
+    /**
+     * For another company (stock_company), everything is checked inside it: its codes, categories,
+     * storage locations and parts. The user's permissions are their own company's.
+     */
+    public function validateResolved(): void
+    {
+        $stock = app(StockCompanies::class);
+        $this->stockCompany = $this->route('part') instanceof Part ? null : $stock->target($this->user(), $this->input('stock_company'), 'inventory');
+        if ($this->stockCompany === null) {
+            parent::validateResolved();
+
+            return;
+        }
+
+        $this->homeCan = [
+            'create' => $this->user()->can('create', Part::class),
+            'receive' => $this->user()->can(StockMovement::permissionFor(StockMovement::TYPE_RECEIVE)),
+            'serials' => $this->user()->can('parts.serials'),
+        ];
+        $stock->run($this->user(), $this->stockCompany, fn () => parent::validateResolved());
+    }
+
+    /** The other company the new part goes into; null = the company being worked in. */
+    public function stockCompany(): ?Tenant
+    {
+        return $this->stockCompany;
+    }
+
+    /** A permission of the user: in their own company, also while checking inside another one. */
+    private function userCan(string $key, string $ability, mixed $arguments = []): bool
+    {
+        return $this->stockCompany !== null ? $this->homeCan[$key] : $this->user()->can($ability, $arguments);
+    }
+
     public function authorize(): bool
     {
+        if ($this->stockCompany !== null) {
+            return $this->homeCan['create'];
+        }
+
         $part = $this->route('part');
 
         return $part instanceof Part
@@ -53,7 +103,8 @@ class PartRequest extends FormRequest
             }],
             'name' => ['required', 'string', 'max:255'],
             // The MA contract (project) the part is kept for.
-            'contract_id' => ['nullable', 'integer', Rule::exists('contracts', 'id')->whereNull('deleted_at')],
+            // (Not for another company's stock: its contracts are not ours to pick.)
+            'contract_id' => $this->stockCompany !== null ? ['exclude'] : ['nullable', 'integer', Rule::exists('contracts', 'id')->whereNull('deleted_at')],
             // Parts share the asset categories.
             'asset_category_id' => ['nullable', 'integer', Rule::exists('asset_categories', 'id')->whereNull('deleted_at')],
             // Where it is kept: the storage locations shared with assets.
@@ -88,7 +139,7 @@ class PartRequest extends FormRequest
             }
             if ($this->route('part') instanceof Part) {
                 $fail(__('inventory.parts.initial_on_create'));
-            } elseif (! $this->user()->can(StockMovement::permissionFor(StockMovement::TYPE_RECEIVE))) {
+            } elseif (! $this->userCan('receive', StockMovement::permissionFor(StockMovement::TYPE_RECEIVE))) {
                 $fail(__('inventory.parts.initial_forbidden'));
             }
         };
@@ -139,7 +190,7 @@ class PartRequest extends FormRequest
     {
         $data = collect($this->validated())->except(['initial_qty', 'initial_serials'])->all();
         $data['unit_cost'] = Money::toSatang($data['unit_cost'] ?? null);
-        if ($this->route('part') instanceof Part || ! $this->user()->can('parts.serials')) {
+        if ($this->route('part') instanceof Part || ! $this->userCan('serials', 'parts.serials')) {
             unset($data['track_serial']);
         }
 

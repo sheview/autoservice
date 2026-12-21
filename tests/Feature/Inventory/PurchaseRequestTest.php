@@ -195,7 +195,8 @@ it('asks for several items on one form: one request each, sharing the reason, da
         ->and($requests->pluck('batch')->unique()->count())->toBe(1)
         ->and($requests->first()->batch)->not->toBeNull()
         ->and($requests->pluck('reason')->unique()->all())->toBe(['New staff'])
-        ->and($requests[1]->only(['unit_price', 'links', 'item_kind']))->toBe(['unit_price' => 35000, 'links' => ['https://shop.example.com/mouse'], 'item_kind' => 'part'])
+        ->and($requests[1]->only(['unit_price', 'links', 'item_kind']))->toBe(['unit_price' => 35000, 'links' => ['https://shop.example.com/mouse'], 'item_kind' => null])
+        // what it becomes is the buyer's pick when it arrives, not the requester's
         ->and($requests->map(fn ($pr) => $pr->getMedia('attachments')->count())->all())->toBe([1, 1, 1]);
 
     $this->actingAs($this->staff)->get("/purchase-requests/{$requests[1]->ulid}")->assertInertia(fn (Assert $page) => $page

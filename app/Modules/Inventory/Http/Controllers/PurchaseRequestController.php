@@ -101,7 +101,6 @@ class PurchaseRequestController extends Controller
             // Bought by the central purchaser of the group: the name of that company.
             'central' => app(SharedPurchases::class)->purchaserFor($request->user())?->name,
             'source' => $source,
-            'categories' => $this->categoryOptions($modules),
             'maxLinks' => PurchaseRequest::MAX_LINKS,
             'contracts' => $modules->enabled('contract') ? app(ContractOptions::class)->handle(null, $request->user(), 'purchase-requests.create') : [],
             ...$this->purposeProps($request->user(), $modules, null),
@@ -216,8 +215,6 @@ class PurchaseRequestController extends Controller
                 'attach' => $this->canAttach($request, $purchaseRequest),
                 'receive' => $canReceive,
                 'register' => $canRegister,
-                // Hand what came to whoever asked for it, in one go (an issue request approved and handed out).
-                'handOut' => PurchaseReceiptController::handsOut($user),
             ],
         ]);
     }
@@ -231,7 +228,6 @@ class PurchaseRequestController extends Controller
             'attachments' => $this->attachmentList($purchaseRequest),
             'item' => '',
             'source' => null,
-            'categories' => $this->categoryOptions($modules),
             'maxLinks' => PurchaseRequest::MAX_LINKS,
             'contracts' => $modules->enabled('contract') ? app(ContractOptions::class)->handle($purchaseRequest->contract_id, request()->user(), 'purchase-requests.create') : [],
             ...$this->purposeProps(request()->user(), $modules, $purchaseRequest),

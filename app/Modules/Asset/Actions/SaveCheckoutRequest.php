@@ -65,6 +65,10 @@ class SaveCheckoutRequest
                 // A part goes on a ticket (its cost lands there), or else comes with the paper job
                 // sheet, or the serial or a photo of the old part it replaces.
                 foreach ($lines as $index => $line) {
+                    // What a purchase bought is taken out for its job: a ticket or the paper job sheet.
+                    if (($line['purchase_request_id'] ?? null) !== null && $line['ticket_id'] === null && ! $hasWorkOrder) {
+                        throw ValidationException::withMessages(["items.{$index}.ticket_id" => __('asset.requests.purchase_job_required')]);
+                    }
                     if ($line['item_type'] === CheckoutItem::TYPE_PART && $line['ticket_id'] === null && ! $hasWorkOrder
                         && trim((string) $line['replaced_serial']) === '' && ! $photoOf($index)) {
                         throw ValidationException::withMessages(["items.{$index}.ticket_id" => __('asset.requests.ticket_required')]);

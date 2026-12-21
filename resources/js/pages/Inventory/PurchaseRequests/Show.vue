@@ -17,13 +17,14 @@ import { purchaseSteps } from '@/lib/purchaseSteps';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import type { PurchaseCheckoutRow, PurchaseEventRow, PurchaseReceiptRow, PurchaseRequestRow } from '@/types/purchase';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ExternalLink, FileDown, PackageCheck, PackagePlus, Printer, Truck } from 'lucide-vue-next';
+import { ExternalLink, FileDown, PackagePlus, Printer, Truck } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
  * A purchase request: its details, the moves (approve, order, cancel), and for the buyers the
  * deliveries (some or all of it, several times) and registering each as an asset or a part.
- * Once registered it is handed out on an issue/loan request ("เบิกต่อ"), whose papers are linked here.
+ * Once in stock, whoever asked takes it out on an issue/loan request of their own with its job
+ * ("เบิกต่อ"), whose papers are linked here.
  */
 const props = defineProps<{
     request: PurchaseRequestRow;
@@ -50,7 +51,7 @@ const props = defineProps<{
         items: { ulid: string; pr_no: string; item_name: string; quantity: number; unit: string; status: string; current: boolean }[];
         decidable: { approve: number; reject: number };
     } | null;
-    can: { update: boolean; attach: boolean; receive: boolean; register: boolean; handOut: boolean };
+    can: { update: boolean; attach: boolean; receive: boolean; register: boolean };
 }>();
 
 const page = usePage<SharedData>();
@@ -97,7 +98,6 @@ const receive = useForm({
     location: '',
     part_id: null as number | null,
     track_serial: false,
-    hand_out: props.can.handOut && (props.request.requested_by !== null || props.askedBy !== null),
 });
 // A part followed by serial number (or a new one to be): one serial box per unit received.
 const receiveTracked = computed(() => {
@@ -129,18 +129,6 @@ const submitReceive = () =>
                 choosingKind.value = props.request.item_kind === null;
             },
         });
-
-// --- what is registered and not handed out: to whoever asked for it, in one go ----
-const handOut = useForm({});
-const submitHandOut = () => {
-    if (
-        !window.confirm(
-            t('purchase_requests.hand_out.confirm', { name: props.request.requested_by_name ?? '-', qty: toIssue.value, unit: props.request.unit }),
-        )
-    )
-        return;
-    handOut.post(route('inventory.purchase-requests.hand-out', props.request.ulid), { preserveScroll: true });
-};
 
 // --- registering a delivery: as an asset (category) or stock of a part ----------
 const registering = ref<number | null>(null);
@@ -179,7 +167,7 @@ const host = (url: string) => {
     }
 };
 
-const stepBar = computed(() => purchaseSteps(props.request));
+const stepBar = computed(() => purchaseSteps(props.request, props.askedBy !== null));
 const toIssue = computed(() => props.request.qty_registered - props.request.qty_issued);
 const money = (baht: string | null) => (baht === null ? '-' : Number(baht).toLocaleString('th-TH', { minimumFractionDigits: 2 }));
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
@@ -297,20 +285,22 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                 </form>
             </div>
 
-            <!-- Registered and not all handed out: hand it out -->
+            <!-- In stock and not all taken out: whoever asked takes it out on a request with its job -->
             <div
-                v-if="toIssue > 0 && (issueUrl || can.handOut)"
+                v-if="toIssue > 0"
                 class="flex flex-wrap items-center gap-3 rounded-md border border-green-300 bg-green-50 p-4 text-sm dark:border-green-900 dark:bg-green-950"
             >
-                <span class="flex-1">{{ t('purchase_requests.hand_out.hint', { qty: toIssue, unit: request.unit }) }}</span>
-                <Button v-if="can.handOut && (request.requested_by || askedBy)" :disabled="handOut.processing" @click="submitHandOut">
-                    <PackageCheck class="h-4 w-4" />
-                    {{ t('purchase_requests.hand_out.button') }}
+                <span class="flex-1">
+                    {{ t('purchase_requests.hand_out.hint', { qty: toIssue, unit: request.unit }) }}
+                    <span class="block text-xs text-muted-foreground">{{
+                        askedBy
+                            ? t('purchase_requests.hand_out.other_company', { company: askedBy.company ?? '-' })
+                            : t('purchase_requests.hand_out.needs_job')
+                    }}</span>
+                </span>
+                <Button v-if="issueUrl" as-child>
+                    <Link :href="issueUrl">{{ t('purchase_requests.issue.button') }}</Link>
                 </Button>
-                <Button v-if="issueUrl" :variant="can.handOut ? 'outline' : 'default'" as-child>
-                    <Link :href="issueUrl">{{ can.handOut ? t('purchase_requests.hand_out.manual') : t('purchase_requests.issue.button') }}</Link>
-                </Button>
-                <InputError class="w-full" :message="(handOut.errors as Record<string, string>).hand_out" />
             </div>
 
             <!-- A delivery -->
@@ -415,13 +405,7 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                         <InputError :message="receive.errors.note" />
                     </div>
                 </div>
-                <label v-if="can.handOut && request.requested_by" class="flex items-center gap-2 text-sm">
-                    <input v-model="receive.hand_out" type="checkbox" class="size-4 rounded border-input" />
-                    {{ t('purchase_requests.receive.hand_out', { name: request.requested_by_name ?? '-' }) }}
-                </label>
-                <Button size="sm" :disabled="receive.processing">{{
-                    receive.hand_out && can.handOut ? t('purchase_requests.receive.submit_hand_out') : t('purchase_requests.receive.submit')
-                }}</Button>
+                <Button size="sm" :disabled="receive.processing">{{ t('purchase_requests.receive.submit') }}</Button>
             </form>
 
             <dl class="grid gap-x-6 gap-y-4 rounded-md border p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">

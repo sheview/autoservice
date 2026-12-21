@@ -236,7 +236,13 @@ const ticketsUrl = props.servicesEnabled ? route('asset.requests.tickets') : nul
 const applyToAll = (from: Line) =>
     lines.value.forEach((line) => {
         if (line === from) return;
-        line.about = { ...line.about, ...purposeLike(from.about), replaced_serial: line.about.replaced_serial, replaced_photo: line.about.replaced_photo, replaced_photo_url: line.about.replaced_photo_url };
+        line.about = {
+            ...line.about,
+            ...purposeLike(from.about),
+            replaced_serial: line.about.replaced_serial,
+            replaced_photo: line.about.replaced_photo,
+            replaced_photo_url: line.about.replaced_photo_url,
+        };
     });
 
 const getJson = async <T,>(url: string): Promise<T> => {
@@ -378,7 +384,10 @@ const addTicked = () => {
 const codesNote = ref('');
 const codeOf = (token: string) => (token.includes('/') ? (token.split('/').filter(Boolean).pop() ?? token) : token);
 const addByCodes = async () => {
-    const codes = itemSearch.value.split(/[\s,;]+/).map(codeOf).filter(Boolean);
+    const codes = itemSearch.value
+        .split(/[\s,;]+/)
+        .map(codeOf)
+        .filter(Boolean);
     if (codes.length === 0) return;
     codesNote.value = '';
     const missing: string[] = [];
@@ -451,7 +460,10 @@ onMounted(() => {
 const PURPOSE_FIELDS = ['purpose', 'purpose_other', 'customer_name', 'ticket_id', 'replaced_serial', 'replaced_photo'];
 const lineErrors = (index: number) =>
     Object.entries(form.errors as Record<string, string>)
-        .filter(([key]) => key === `items.${index}` || (key.startsWith(`items.${index}.`) && !PURPOSE_FIELDS.includes(key.slice(`items.${index}.`.length))))
+        .filter(
+            ([key]) =>
+                key === `items.${index}` || (key.startsWith(`items.${index}.`) && !PURPOSE_FIELDS.includes(key.slice(`items.${index}.`.length))),
+        )
         .map(([, message]) => message);
 const purposeErrors = (index: number): Record<string, string | undefined> =>
     Object.fromEntries(PURPOSE_FIELDS.map((field) => [field, (form.errors as Record<string, string>)[`items.${index}.${field}`]]));
@@ -488,7 +500,7 @@ const removeKept = (id: number) => {
     keptSheets.value = keptSheets.value.filter((file) => file.id !== id);
 };
 
-// Asked of another company of the group: sent for approval there (no draft, no job sheet).
+// Asked of another company of the group: sent for approval there (no draft), with its job: a ticket or the paper job sheet.
 const askOther = () => {
     const other = otherCompany.value!;
     form.transform((data) => ({
@@ -496,6 +508,7 @@ const askOther = () => {
         ticket_id: lines.value.find((line) => line.about.ticket?.id)?.about.ticket?.id ?? null,
         borrower_phone: data.borrower_phone || null,
         needed_by: data.needed_by || null,
+        work_orders: newSheets.value,
         items: lines.value.map((line) => ({
             item_type: line.item_type,
             id: line.item_type === 'asset' ? line.asset_id : line.part_id,
@@ -645,7 +658,7 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                             v-model="itemCategory"
                             :aria-label="t('requests.category')"
                             :disabled="full"
-                            class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs sm:w-56"
+                            class="shadow-xs h-9 rounded-md border border-input bg-transparent px-3 text-sm sm:w-56"
                         >
                             <option :value="null">{{ t('requests.all_categories') }}</option>
                             <option v-for="category in pickerCategories" :key="category.id" :value="category.id">{{ category.name }}</option>
@@ -675,7 +688,9 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                             {{ t('requests.add_ticked') }}
                         </Button>
                         <Button type="button" size="sm" variant="ghost" @click="ticked = []">{{ t('requests.untick') }}</Button>
-                        <span v-if="tooMany" class="text-xs text-amber-700 dark:text-amber-400">{{ t('requests.lines_full', { max: maxItems }) }}</span>
+                        <span v-if="tooMany" class="text-xs text-amber-700 dark:text-amber-400">{{
+                            t('requests.lines_full', { max: maxItems })
+                        }}</span>
                     </div>
                     <div
                         v-if="!searching && elsewhere.length"
@@ -881,25 +896,37 @@ const title = props.request ? t('requests.edit_title', { no: props.request.reque
                 </div>
             </section>
 
-            <!-- The job sheet, optional: its paper attached (PDF or photo) -->
-            <section v-if="!otherCompany" class="space-y-2 rounded-md border p-4">
+            <!-- The job sheet: its paper attached (PDF or photo); asked of another company, a ticket or this is needed -->
+            <section class="space-y-2 rounded-md border p-4">
                 <h3 class="text-sm font-semibold">{{ t('requests.work_order_title') }}</h3>
                 <p v-if="hasTicket" class="flex items-center gap-1 text-sm text-green-700 dark:text-green-400">
                     <Check class="h-4 w-4" />{{ t('requests.work_order_has_ticket') }}
                 </p>
-                <p class="text-xs text-muted-foreground">{{ t('requests.work_order_hint') }}</p>
+                <p class="text-xs text-muted-foreground">
+                    {{ otherCompany && !hasTicket ? t('requests.work_order_required') : t('requests.work_order_hint') }}
+                </p>
                 <ul v-if="sheetCount" class="space-y-1 text-sm">
                     <li v-for="file in keptSheets" :key="`kept-${file.id}`" class="flex items-center gap-2">
                         <FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
                         <a :href="file.url" target="_blank" class="min-w-0 truncate text-violet-600 hover:underline">{{ file.name }}</a>
-                        <button type="button" class="text-muted-foreground hover:text-red-600" :aria-label="t('common.delete')" @click="removeKept(file.id)">
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:text-red-600"
+                            :aria-label="t('common.delete')"
+                            @click="removeKept(file.id)"
+                        >
                             <X class="h-4 w-4" />
                         </button>
                     </li>
                     <li v-for="(file, i) in newSheets" :key="`new-${i}`" class="flex items-center gap-2">
                         <FileText class="h-4 w-4 shrink-0 text-muted-foreground" />
                         <span class="min-w-0 truncate">{{ file.name }}</span>
-                        <button type="button" class="text-muted-foreground hover:text-red-600" :aria-label="t('common.delete')" @click="newSheets.splice(i, 1)">
+                        <button
+                            type="button"
+                            class="text-muted-foreground hover:text-red-600"
+                            :aria-label="t('common.delete')"
+                            @click="newSheets.splice(i, 1)"
+                        >
                             <X class="h-4 w-4" />
                         </button>
                     </li>

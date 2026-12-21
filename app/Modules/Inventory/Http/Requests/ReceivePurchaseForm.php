@@ -11,7 +11,7 @@ use Illuminate\Validation\Rule;
 /**
  * A delivery of a purchase request: how many came, and what the buyer read off the goods
  * (brand, model, serial numbers one per line, the price paid in baht), what it goes into the system
- * as when the request does not say, and whether to hand it over at once. Checked against what is
+ * as when the request does not say. Checked against what is
  * still to come in ReceivePurchase.
  */
 class ReceivePurchaseForm extends FormRequest
@@ -64,8 +64,6 @@ class ReceivePurchaseForm extends FormRequest
             'part_code' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{1,30}$/'],
             // A new part made from it followed by serial number (parts.serials only; else its default).
             'track_serial' => ['nullable', 'boolean'],
-            // Then hand everything registered over to whoever asked for it.
-            'hand_out' => ['boolean'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'brand' => ['nullable', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:100'],
@@ -84,7 +82,7 @@ class ReceivePurchaseForm extends FormRequest
     /** @return array<string, mixed> for ReceivePurchase: price in satang */
     public function receiptData(): array
     {
-        $data = collect($this->validated())->except('hand_out')->all();
+        $data = $this->validated();
         if (! $this->user()->can('parts.serials')) {
             unset($data['track_serial']);
         }

@@ -12,10 +12,10 @@ use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
- * Purchase requests once approved: deliveries in parts that go into the system as they are
- * received (an asset of the category the request says, or stock of a part), handed to whoever
- * asked in one go or on an issue/loan request of their own (no second approval), the history of
- * every step, the papers, the alerts, and who may do what.
+ * Purchase requests once approved: deliveries in parts that go into stock as they are received
+ * (an asset of the category the buyer picks at the first delivery, or stock of a part), taken out
+ * by whoever asked on an issue/loan request of their own with its job (no second approval), the
+ * history of every step, the papers, the alerts, and who may do what.
  */
 
 beforeEach(function () {
@@ -27,12 +27,22 @@ beforeEach(function () {
     $this->payload = [
         'purpose' => 'delivery', 'for_internal' => true, 'item_name' => 'Notebook Lenovo E14', 'quantity' => 3, 'unit' => 'เครื่อง', 'unit_price' => '25000',
         'links' => ['https://shop.example.com/e14'], 'reason' => 'New staff', 'needed_by' => '2026-10-20',
-        'item_kind' => 'asset', 'asset_category_id' => $this->notebooks->id,
     ];
+    // What the buyer says each request becomes at its first delivery (the request itself does not say).
+    $this->kinds = [];
     // Asked by the technician and approved (ordering is optional), or also marked ordered.
+    // item_kind / asset_category_id: what the buyer picks when it arrives (default: a notebook asset).
     $this->approved = function (array $data = [], bool $order = false) {
+        $kind = ['item_kind' => 'asset', 'asset_category_id' => $this->notebooks->id];
+        foreach (array_keys($kind) as $key) {
+            if (array_key_exists($key, $data)) {
+                $kind[$key] = $data[$key];
+                unset($data[$key]);
+            }
+        }
         $this->actingAs($this->staff)->post('/purchase-requests', [...$this->payload, ...$data])->assertSessionHasNoErrors();
         $pr = PurchaseRequest::latest('id')->first();
+        $this->kinds[$pr->id] = $kind['item_kind'] === null ? [] : $kind;
         $this->actingAs($this->admin)->post("/purchase-requests/{$pr->ulid}/move", ['action' => 'approve'])->assertSessionHasNoErrors();
         if ($order) {
             $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/move", ['action' => 'order', 'note' => 'PO-1'])->assertSessionHasNoErrors();
@@ -40,7 +50,8 @@ beforeEach(function () {
 
         return $pr->fresh();
     };
-    $this->receive = fn (PurchaseRequest $pr, array $data, $user = null) => $this->actingAs($user ?? $this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts", $data);
+    $this->receive = fn (PurchaseRequest $pr, array $data, $user = null) => $this->actingAs($user ?? $this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts",
+        $pr->fresh()->item_kind === null ? [...($this->kinds[$pr->id] ?? []), ...$data] : $data);
 });
 
 it('takes deliveries in parts, never more than asked for, putting each into the system as it comes', function () {
@@ -120,23 +131,36 @@ it('puts parts into stock of the part of the same name, or of a new part with th
     expect(Part::where('name', 'SSD 1TB')->sole()->only(['code', 'qty_on_hand']))->toBe(['code' => 'PT-00008', 'qty_on_hand' => 2]);
 });
 
-it('receives and hands over to whoever asked in one go, with the papers to print', function () {
+it('leaves what came in stock for whoever asked, who takes it out with its job and gets the papers', function () {
     config(['services.gotenberg.url' => 'http://gotenberg.test:3000']);
     Http::fake(['gotenberg.test:3000/*' => Http::response('%PDF-1.7 dn', 200, ['Content-Type' => 'application/pdf'])]);
     $pr = ($this->approved)(['quantity' => 2, 'contract_id' => createContract(createCustomer(), ['contract_no' => 'MA-9', 'title' => 'Bank'])->id]);
 
+    // The buyer only receives it into stock: nothing goes out (no hand-over by the buyer any more).
     ($this->receive)($pr, ['quantity' => 2, 'serials' => "SN-A\nSN-B", 'hand_out' => true])->assertSessionHasNoErrors();
+    expect(CheckoutRequest::count())->toBe(0)
+        ->and($pr->fresh()->only(['status', 'qty_registered', 'qty_issued']))->toBe(['status' => 'registered', 'qty_registered' => 2, 'qty_issued' => 0]);
+    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertNotFound();
 
+    // Whoever asked opens their own request from the purchase, with its job sheet: approved at once.
+    $this->actingAs($this->staff)->get("/purchase-requests/{$pr->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('issueUrl', route('asset.requests.create', ['purchase_request' => $pr->ulid])));
+    [$first, $second] = Asset::where('name', 'Notebook Lenovo E14')->orderBy('id')->get()->all();
+    $line = fn (Asset $asset) => ['purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'asset', 'asset_id' => $asset->id, 'qty' => 1, 'checkout_type' => 'issue', 'purchase_request_id' => $pr->id];
+    $this->actingAs($this->staff)->post('/checkout-requests', [
+        'purpose' => 'New staff', 'submit' => true, 'contract_id' => $pr->contract_id, 'items' => [$line($first), $line($second)],
+    ])->assertSessionHasErrors();
+    $this->actingAs($this->staff)->post('/checkout-requests', [
+        'work_orders' => [workOrderFile()], 'purpose' => 'New staff', 'submit' => true, 'contract_id' => $pr->contract_id, 'items' => [$line($first), $line($second)],
+    ])->assertSessionHasNoErrors();
     $checkout = CheckoutRequest::sole();
-    // all handed out; done once whoever asked says it came
-    expect($checkout->only(['status', 'borrower_user_id', 'contract_id', 'auto_approved']))->toBe([
-        'status' => 'fulfilled', 'borrower_user_id' => $this->staff->id, 'contract_id' => $pr->contract_id, 'auto_approved' => true,
-    ])
-        // one line per device, each handed out
-        ->and($checkout->items()->get(['qty_fulfilled', 'purchase_request_id'])->toArray())->toBe([
-            ['qty_fulfilled' => 1, 'purchase_request_id' => $pr->id], ['qty_fulfilled' => 1, 'purchase_request_id' => $pr->id],
-        ])
-        ->and($pr->fresh()->only(['status', 'qty_issued']))->toBe(['status' => 'issued', 'qty_issued' => 2]);
+    expect($checkout->only(['status', 'borrower_user_id', 'auto_approved']))->toBe(['status' => 'approved', 'borrower_user_id' => $this->staff->id, 'auto_approved' => true]);
+
+    // The store hands it out; the purchase is issued once all of it is out.
+    foreach ($checkout->items()->get() as $item) {
+        $this->actingAs($this->buyer)->post("/checkout-items/{$item->id}/fulfill", ['qty' => 1])->assertSessionHasNoErrors();
+    }
+    expect($pr->fresh()->only(['status', 'qty_issued']))->toBe(['status' => 'issued', 'qty_issued' => 2]);
 
     $this->actingAs($this->buyer)->get("/checkout-requests/{$checkout->ulid}/delivery-note/print")->assertOk()
         ->assertSee('ใบส่งสินค้า')
@@ -144,32 +168,18 @@ it('receives and hands over to whoever asked in one go, with the papers to print
         ->assertSee('SN-A')
         ->assertSee('SN-B')
         ->assertSee($pr->pr_no)
-        ->assertSee('MA-9 Bank')
-        ->assertSee('Buyer Ploy')
         ->assertSee('2569'); // Buddhist year on documents
     $this->actingAs($this->buyer)->get("/checkout-requests/{$checkout->ulid}/delivery-note")->assertOk()->assertHeader('Content-Type', 'application/pdf');
-
     $this->actingAs($this->staff)->get("/purchase-requests/{$pr->ulid}")->assertInertia(fn (Assert $page) => $page
         ->where('checkouts.0.printable', true)
-        ->where('checkouts.0.delivered', true));
+        ->where('checkouts.0.delivered', true)
+        ->where('issueUrl', null));
     // someone who may not see the request gets no paper
     $this->actingAs(userWithRole('user'))->get("/checkout-requests/{$checkout->ulid}/delivery-note")->assertForbidden();
 
     // whoever asked says both came: done
     $this->actingAs($this->staff)->post("/checkout-requests/{$checkout->ulid}/confirm-receipt")->assertSessionHasNoErrors();
     expect($checkout->fresh()->status)->toBe('closed');
-});
-
-it('hands over later what was received without it, and only by whoever hands things out', function () {
-    $pr = ($this->approved)(['quantity' => 1]);
-    ($this->receive)($pr, ['quantity' => 1, 'serials' => 'SN1'])->assertSessionHasNoErrors();
-    expect(CheckoutRequest::count())->toBe(0);
-
-    $this->actingAs($this->buyer)->get("/purchase-requests/{$pr->ulid}")->assertInertia(fn (Assert $page) => $page->where('can.handOut', true));
-    $this->actingAs($this->staff)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertForbidden();
-    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertSessionHasNoErrors();
-    expect($pr->fresh()->status)->toBe('issued');
-    $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertSessionHasErrors('hand_out'); // nothing left
 });
 
 it('ties the purchase to the issue/loan draft it was asked from, and hands it out from there with no second approval', function () {
@@ -346,7 +356,24 @@ it('keeps deliveries inside the company', function () {
 
     $other = userWithRole('admin_company', [], createTenant('other'));
     ($this->receive)($pr, ['quantity' => 1], $other)->assertNotFound();
-    $this->actingAs($other)->post("/purchase-requests/{$pr->ulid}/hand-out")->assertNotFound();
     $this->actingAs($other)->post("/purchase-requests/{$pr->ulid}/receipts/{$receipt->id}/register", ['as' => 'part'])->assertNotFound();
     expect(asTenant(createTenant('third'), fn () => PurchaseReceipt::count()))->toBe(0);
+});
+
+it('takes out what was bought for a ticket on that ticket, with no job sheet asked again', function () {
+    $ticket = openTicket($this->staff);
+    $pr = ($this->approved)(['quantity' => 1, 'ticket_id' => $ticket->id]);
+    ($this->receive)($pr, ['quantity' => 1, 'serials' => 'SN1'])->assertSessionHasNoErrors();
+    $notebook = Asset::where('name', 'Notebook Lenovo E14')->sole();
+
+    // "เบิกต่อ" starts the request with the purchase's ticket already on its lines.
+    $this->actingAs($this->staff)->get("/checkout-requests/create?purchase_request={$pr->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('purchase.ticket.id', $ticket->id)
+        ->where('purchase.items.0.asset_id', $notebook->id));
+
+    $this->actingAs($this->staff)->post('/checkout-requests', ['purpose' => 'x', 'submit' => true, 'items' => [[
+        'purpose' => 'delivery', 'for_internal' => true, 'item_type' => 'asset', 'asset_id' => $notebook->id, 'qty' => 1,
+        'checkout_type' => 'issue', 'purchase_request_id' => $pr->id, 'ticket_id' => $ticket->id,
+    ]]])->assertSessionHasNoErrors();
+    expect(CheckoutRequest::sole()->only(['status', 'auto_approved']))->toBe(['status' => 'approved', 'auto_approved' => true]);
 });

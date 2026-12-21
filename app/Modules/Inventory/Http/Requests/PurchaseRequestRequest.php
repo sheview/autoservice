@@ -35,7 +35,7 @@ class PurchaseRequestRequest extends FormRequest
 
     /** The fields each item has of its own; the others are shared by all items asked for together. */
     public const ITEM_FIELDS = [
-        'item_name', 'description', 'quantity', 'unit', 'unit_price', 'links', 'item_kind', 'asset_category_id',
+        'item_name', 'description', 'quantity', 'unit', 'unit_price', 'links',
         'purpose', 'purpose_other', 'for_internal', 'customer_name', 'contract_id', 'ticket_id', 'replaced_serial', 'replaced_photo',
     ];
 
@@ -87,9 +87,6 @@ class PurchaseRequestRequest extends FormRequest
             'extra_items.*.contract_id' => $this->contractRules(),
             // Not in the past when asked; an existing request keeps the date it had.
             'needed_by' => ['required', 'date', $request instanceof PurchaseRequest ? 'nullable' : 'after_or_equal:today'],
-            // What it becomes once it arrives, when the requester knows (else the buyer says).
-            'item_kind' => ['nullable', Rule::in([PurchaseRequest::KIND_ASSET, PurchaseRequest::KIND_PART])],
-            'asset_category_id' => ['nullable', 'required_if:item_kind,asset', 'integer', Rule::exists('asset_categories', 'id')->whereNull('deleted_at')],
             // The issue/loan request it was asked from (only when opened).
             'checkout_request_id' => [$request instanceof PurchaseRequest ? 'prohibited' : 'nullable', 'integer',
                 Rule::exists('checkout_requests', 'id')->whereNull('deleted_at')],
@@ -102,8 +99,6 @@ class PurchaseRequestRequest extends FormRequest
             'extra_items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'extra_items.*.links' => ['required', 'array', 'min:1', 'max:'.PurchaseRequest::MAX_LINKS],
             'extra_items.*.links.*' => ['required', 'string', 'max:2000', 'url:http,https'],
-            'extra_items.*.item_kind' => ['nullable', Rule::in([PurchaseRequest::KIND_ASSET, PurchaseRequest::KIND_PART])],
-            'extra_items.*.asset_category_id' => ['nullable', 'required_if:extra_items.*.item_kind,asset', 'integer', Rule::exists('asset_categories', 'id')->whereNull('deleted_at')],
             ...Attachments::rules(),
         ];
     }

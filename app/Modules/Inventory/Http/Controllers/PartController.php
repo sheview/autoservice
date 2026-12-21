@@ -30,6 +30,7 @@ use App\Modules\Inventory\Http\Requests\PartRequest;
 use App\Modules\Inventory\Models\Part;
 use App\Modules\Inventory\Models\PartUnit;
 use App\Modules\Inventory\Models\StockMovement;
+use App\Modules\Platform\CrossTenant\StockCompanies;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Service\Actions\TicketLabels;
@@ -118,26 +119,49 @@ class PartController extends Controller
         return Excel::download(new PartsExport($search->handle(SearchParts::filtersFrom($request))), 'parts-'.now()->format('Ymd-His').'.xlsx');
     }
 
-    public function create(Modules $modules): Response
+    /**
+     * ?company={ulid}: for the stock of another company of the group (StockCompanies): its
+     * categories, storage locations and most used values (no contracts: not ours to pick).
+     */
+    public function create(Request $request, Modules $modules, StockCompanies $stock): Response
     {
         Gate::authorize('create', Part::class);
 
-        return Inertia::render('Inventory/Parts/Form', [
-            'part' => null,
-            'contracts' => $modules->enabled('contract') ? app(ContractOptions::class)->handle() : [],
+        $user = $request->user();
+        $companies = $stock->options($user, 'inventory');
+        $target = $stock->target($user, $request->query('company'), 'inventory');
+        $lists = fn (bool $contracts) => [
+            'contracts' => $contracts && $modules->enabled('contract') ? app(ContractOptions::class)->handle() : [],
             'categories' => app(CategoryOptions::class)->handle(),
             'locations' => app(StorageLocationOptions::class)->handle(),
-            'canSerials' => request()->user()->can(self::SERIALS_PERMISSION),
             'picks' => app(PartSuggestions::class)->handle(),
+        ];
+
+        return Inertia::render('Inventory/Parts/Form', [
+            'part' => null,
+            ...($target === null ? $lists(true) : $stock->run($user, $target, fn () => $lists(false))),
+            'canSerials' => $user->can(self::SERIALS_PERMISSION),
             // The first stock is entered with the part (CreatePart), by whoever may enter receipts.
-            'canReceive' => request()->user()->can(StockMovement::permissionFor(StockMovement::TYPE_RECEIVE)),
+            'canReceive' => $user->can(StockMovement::permissionFor(StockMovement::TYPE_RECEIVE)),
             'maxInitialSerials' => PartRequest::MAX_INITIAL_SERIALS,
+            // Whose stock it goes into, when the user may pick another company of the group.
+            'companies' => $companies,
+            'company' => $target?->ulid ?? ($companies === [] ? null : collect($companies)->firstWhere('current', true)['ulid']),
         ]);
     }
 
-    public function store(PartRequest $request, CreatePart $createPart): RedirectResponse
+    public function store(PartRequest $request, CreatePart $createPart, StockCompanies $stock): RedirectResponse
     {
         ['quantity' => $quantity, 'serials' => $serials] = $request->initialStock();
+
+        // Into another company's stock: made there, as its own; its page is that company's, so back to the list.
+        if (($target = $request->stockCompany()) !== null) {
+            $part = $stock->run($request->user(), $target, fn () => $createPart->handle($request->partData(), $quantity, $serials, $request->user()));
+
+            return redirect()->route('inventory.parts.index')
+                ->with('success', __('inventory.parts.created_for', ['code' => $part->code, 'company' => $target->name]));
+        }
+
         $part = $createPart->handle($request->partData(), $quantity, $serials, $request->user());
 
         return redirect()->route('inventory.parts.show', $part)->with('success', __('inventory.parts.created'));

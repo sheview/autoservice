@@ -28,8 +28,11 @@ class SharedRequests
     /** A request in these is done with: nothing more will come of it. */
     public const FINISHED = [CheckoutRequest::STATUS_CLOSED, CheckoutRequest::STATUS_REJECTED, CheckoutRequest::STATUS_CANCELLED];
 
-    /** A purchase in these is done with: handed over, or not bought. */
-    public const PURCHASE_FINISHED = [PurchaseRequest::STATUS_ISSUED, PurchaseRequest::STATUS_REJECTED, PurchaseRequest::STATUS_CANCELLED];
+    /**
+     * A purchase in these is done with: all of it in the purchaser's stock (the asker then asks for
+     * it there like for any of its stock, a request of its own), or not bought.
+     */
+    public const PURCHASE_FINISHED = [PurchaseRequest::STATUS_REGISTERED, PurchaseRequest::STATUS_ISSUED, PurchaseRequest::STATUS_REJECTED, PurchaseRequest::STATUS_CANCELLED];
 
     public function __construct(
         private ShareGateway $gateway,

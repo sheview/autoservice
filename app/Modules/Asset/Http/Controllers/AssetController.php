@@ -39,6 +39,7 @@ use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Inventory\Actions\AssetPartHistory;
 use App\Modules\Inventory\Actions\PurchaseRequestDetails;
 use App\Modules\Maintenance\Actions\PmHistoryForAsset;
+use App\Modules\Platform\CrossTenant\StockCompanies;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Service\Actions\RemovedPartsOfAsset;
@@ -134,10 +135,22 @@ class AssetController extends Controller
      * equipment number, to add more devices of that model.
      * ?purchase_request={ulid}: register what a received purchase request brought (Inventory
      * module): its name, price and date, one row per unit bought.
+     * ?company={ulid}: for the stock of another company of the group (StockCompanies): its lists.
      */
-    public function create(Request $request, PurchaseRequestDetails $purchaseRequestDetails): Response
+    public function create(Request $request, PurchaseRequestDetails $purchaseRequestDetails, StockCompanies $stock): Response
     {
         Gate::authorize('create', Asset::class);
+
+        $user = $request->user();
+        $companies = $stock->options($user, 'asset');
+        $target = $stock->target($user, $request->query('company'), 'asset');
+        if ($target !== null) {
+            return Inertia::render('Asset/Assets/Form', [
+                ...$stock->run($user, $target, fn () => $this->otherCompanyFormProps()),
+                'companies' => $companies,
+                'company' => $target->ulid,
+            ]);
+        }
 
         $from = $request->filled('from') ? Asset::where('ulid', $request->string('from'))->first() : null;
         if ($from !== null && ! $request->user()->can('view', $from)) {
@@ -166,11 +179,28 @@ class AssetController extends Controller
                 default => null,
             },
             'purchase' => $purchase ? ['pr_no' => $purchase['pr_no'], 'quantity' => $purchase['quantity']] : null,
+            // Whose stock it goes into, when the user may pick another company of the group.
+            'companies' => $companies,
+            'company' => $companies === [] ? null : collect($companies)->firstWhere('current', true)['ulid'],
         ]);
     }
 
-    public function store(AssetRequest $request, CreateAsset $createAsset, AddAssetToContracts $addToContracts): RedirectResponse
+    public function store(AssetRequest $request, CreateAsset $createAsset, AddAssetToContracts $addToContracts, StockCompanies $stock): RedirectResponse
     {
+        // Into another company's stock: made there, as its own; its page is that company's, so back to the list.
+        if (($target = $request->stockCompany()) !== null) {
+            $asset = $stock->run($request->user(), $target, fn () => $createAsset->handle(
+                $request->assetData(),
+                $request->serials(),
+                $request->attachments(),
+                null,
+                $request->user(),
+            ));
+
+            return redirect()->route('asset.assets.index')
+                ->with('success', __('asset.assets.created_for', ['code' => $asset->asset_code, 'company' => $target->name]));
+        }
+
         $asset = DB::transaction(function () use ($request, $createAsset, $addToContracts) {
             $asset = $createAsset->handle(
                 $request->assetData(),
@@ -420,6 +450,30 @@ class AssetController extends Controller
             'customerContracts' => $asset || ! $this->modules->enabled('contract')
                 ? (object) []
                 : (object) app(EditableContracts::class)->handle($user, array_column($this->customers(), 'id')),
+            ...$this->suggestions->handle(),
+        ];
+    }
+
+    /**
+     * The form's lists for a new asset in another company's stock, read inside it: its categories,
+     * locations and branches (any of them). No customers, contracts or holders: it is the
+     * company's own, in its store.
+     */
+    private function otherCompanyFormProps(): array
+    {
+        return [
+            'asset' => null,
+            'attachments' => [],
+            'copy' => null,
+            'purchase' => null,
+            'maxSerials' => AssetRequest::MAX_SERIALS,
+            'categories' => AssetCategory::orderBy('name')->get(['id', 'name', 'code_prefix', 'requires_serial', 'spec_fields']),
+            'locations' => app(StorageLocationOptions::class)->handle(),
+            'branches' => Branch::query()->orderBy('name')->get(['id', 'name'])->toArray(),
+            'customers' => [],
+            'statuses' => Asset::STATUSES,
+            'handedOutStatuses' => [],
+            'customerContracts' => (object) [],
             ...$this->suggestions->handle(),
         ];
     }

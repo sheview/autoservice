@@ -104,6 +104,8 @@ return [
             'items' => 'รายการ',
             'items.*.qty' => 'จำนวน',
             'items.*.due_return_date' => 'วันกำหนดคืน',
+            'work_orders' => 'ไฟล์ใบงาน',
+            'work_orders.*' => 'ไฟล์ใบงาน',
         ],
         'central' => 'ส่วนกลาง',
         'central_roles' => [
@@ -118,6 +120,7 @@ return [
         'for_ticket' => '[ใบงาน :no ของ :company]',
         'forwarded_to' => 'ส่งต่อใบงานไปที่ :company เป็นใบงาน :no',
         'forward_moved' => ':company: ใบงาน :no เปลี่ยนสถานะเป็น ":status" (โดย :by)',
+        'job_required' => 'การขอเบิกจากบริษัทอื่นต้องระบุใบงาน หรือแนบไฟล์ใบงาน',
         'ticket_unknown' => 'ไม่พบใบงานนี้ หรือใบงานปิดไปแล้ว',
     ],
 

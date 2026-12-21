@@ -14,7 +14,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import { pendingPhotos } from '@/lib/photoUpload';
 import type { BreadcrumbItem } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 interface PartForm {
@@ -48,7 +48,14 @@ const props = defineProps<{
     // Creating only: the first stock is received with the part (stock-movements.create).
     canReceive?: boolean;
     maxInitialSerials?: number;
+    // Creating only: whose stock it goes into, when the user may pick another company of the group
+    // (none = only their own). The lists above are those of the company picked.
+    companies?: { ulid: string; name: string; current: boolean }[];
+    company?: string | null;
 }>();
+
+// The company picked when it is not the one worked in (another company's stock).
+const otherCompany = computed(() => props.companies?.find((company) => company.ulid === props.company && !company.current) ?? null);
 
 const title = props.part ? t('parts.edit') : t('parts.create');
 const breadcrumbs: BreadcrumbItem[] = [
@@ -89,11 +96,25 @@ type PartDuplicate = {
     blocking: boolean;
     url: string;
 };
-const duplicates = useDuplicates<PartDuplicate>('inventory.parts.duplicates', () => ({
-    name: form.name,
-    part_number: form.part_number,
-    except: props.part?.id,
-}));
+// Another company's parts are checked when saving (inside it), not here.
+const duplicates = useDuplicates<PartDuplicate>('inventory.parts.duplicates', () =>
+    otherCompany.value ? {} : { name: form.name, part_number: form.part_number, except: props.part?.id },
+);
+
+// Another company: its lists come with the page (kept typing what was typed); what belongs to a company is picked again.
+const pickCompany = (ulid: string) => {
+    const current = props.companies?.find((company) => company.ulid === ulid)?.current ?? true;
+    router.get(route('inventory.parts.create'), current ? {} : { company: ulid }, { preserveState: true, preserveScroll: true, replace: true });
+};
+watch(
+    () => props.company,
+    () => {
+        form.contract_id = null;
+        form.asset_category_id = null;
+        form.storage_location_id = null;
+        form.clearErrors();
+    },
+);
 const duplicateMatches = computed<DuplicateMatch[]>(() =>
     duplicates.value.map((part) => ({
         key: String(part.id),
@@ -128,7 +149,12 @@ const submit = () => {
     }
     form.transform(({ initial_qty, initial_serials, ...data }) =>
         // One of the two, as the part will be followed.
-        data.track_serial ? { ...data, initial_serials: initial_serials.filter((serial) => serial.trim() !== '') } : { ...data, initial_qty },
+        ({
+            ...(data.track_serial
+                ? { ...data, initial_serials: initial_serials.filter((serial) => serial.trim() !== '') }
+                : { ...data, initial_qty }),
+            stock_company: otherCompany.value ? props.company : null,
+        }),
     ).post(route('inventory.parts.store'), {
         onSuccess: (page) => {
             const id = (page.props as { part?: { id: number } }).part?.id;
@@ -148,6 +174,23 @@ const textareaClass = 'w-full rounded-md border border-input bg-transparent px-3
             <Heading :title="title" />
 
             <form class="space-y-6" @submit.prevent="submit">
+                <!-- Creating only: into the stock of the company worked in, or of another company of the group -->
+                <section v-if="!part && companies?.length" class="space-y-2 rounded-md border p-4">
+                    <Label for="stock_company">{{ t('parts.stock_company') }}</Label>
+                    <select
+                        id="stock_company"
+                        :value="company"
+                        class="shadow-xs h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                        @change="pickCompany(($event.target as HTMLSelectElement).value)"
+                    >
+                        <option v-for="c in companies" :key="c.ulid" :value="c.ulid">{{ c.name }}</option>
+                    </select>
+                    <p v-if="otherCompany" class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        {{ t('parts.stock_company_other', { company: otherCompany.name }) }}
+                    </p>
+                    <p v-else class="text-xs text-muted-foreground">{{ t('parts.stock_company_hint') }}</p>
+                </section>
+
                 <div class="grid gap-6 sm:grid-cols-3">
                     <div class="grid content-start gap-2">
                         <Label for="code" :required="!!part">{{ t('parts.code') }}</Label>
@@ -291,7 +334,7 @@ const textareaClass = 'w-full rounded-md border border-input bg-transparent px-3
                 </label>
 
                 <!-- Creating only: photos last, taken once the form is filled in; sent once the part is saved -->
-                <section v-if="!part" class="space-y-2">
+                <section v-if="!part && !otherCompany" class="space-y-2">
                     <h3 class="text-sm font-semibold">{{ t('photos.title') }}</h3>
                     <PhotoPicker v-model="photos" />
                 </section>
