@@ -14,12 +14,18 @@ class StartImpersonation
     public function __construct(
         private Impersonation $impersonation,
         private TenantContext $context,
+        private StopImpersonation $stop,
     ) {}
 
     public function handle(User $superadmin, Tenant $tenant, Session $session): void
     {
         if ($tenant->is_platform || ! $this->impersonation->mayImpersonate($superadmin)) {
             throw new AuthorizationException;
+        }
+
+        // Straight from one company to another (user menu): leaving the first is logged there too.
+        if ($this->impersonation->active()) {
+            $this->stop->handle($superadmin, $session);
         }
 
         $this->impersonation->start($session, $tenant);

@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Modules\Platform\CrossTenant\LinkedAccounts;
+use App\Modules\Platform\Actions\SwitchableCompanies;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\MyOpenWorkCounts;
@@ -71,8 +71,8 @@ class HandleInertiaRequests extends Middleware
                 ->all() : []),
             'tenant' => $tenant ? ['name' => $tenant->name, 'is_platform' => $tenant->is_platform, 'is_sample' => $tenant->is_sample] : null,
             'impersonation' => $impersonation->active() ? ['tenant' => ['name' => $impersonation->tenant()->name]] : null,
-            // Companies this person also works in (one account each, LinkedAccounts); empty for most people.
-            'companies' => fn () => $user && ! $impersonation->active() ? app(LinkedAccounts::class)->companiesOf($user) : [],
+            // Companies to move to from the user menu (SwitchableCompanies); empty for most people.
+            'companies' => fn () => $user ? app(SwitchableCompanies::class)->handle($user, $tenant) : [],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

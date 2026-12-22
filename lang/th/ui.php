@@ -745,6 +745,7 @@ return [
         'menu' => 'ตั้งค่าบัญชี',
         'logout' => 'ออกจากระบบ',
         'switch_company' => 'เปลี่ยนบริษัท',
+        'all_companies' => 'ดูบริษัททั้งหมด',
         'nav_profile' => 'ข้อมูลส่วนตัว',
         'nav_password' => 'รหัสผ่าน',
         'nav_appearance' => 'การแสดงผล',

@@ -4,7 +4,8 @@ import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSep
 import { t } from '@/lib/i18n';
 import type { SharedData, User } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Building2, Check, LogOut, Settings } from 'lucide-vue-next';
+import { Building2, Check, List, LogOut, Settings } from 'lucide-vue-next';
+import { computed } from 'vue';
 
 interface Props {
     user: User;
@@ -12,8 +13,10 @@ interface Props {
 
 defineProps<Props>();
 
-// Other companies this person works in (their own account there).
+// Companies to move to: staff log in as their own account there, platform users view as the company.
 const page = usePage<SharedData>();
+const viaPlatform = computed(() => !!page.props.impersonation || !!page.props.tenant?.is_platform);
+const switchUrl = (ulid: string) => route(viaPlatform.value ? 'platform.impersonation.store' : 'platform.switch-company', ulid);
 </script>
 
 <template>
@@ -34,18 +37,24 @@ const page = usePage<SharedData>();
     <template v-if="page.props.companies?.length">
         <DropdownMenuSeparator />
         <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">{{ t('settings.switch_company') }}</DropdownMenuLabel>
-        <DropdownMenuGroup>
+        <DropdownMenuGroup class="max-h-60 overflow-y-auto">
             <DropdownMenuItem v-for="company in page.props.companies" :key="company.ulid" :as-child="true" :disabled="company.current">
-                <Link v-if="!company.current" class="block w-full" method="post" :href="route('platform.switch-company', company.ulid)" as="button">
-                    <Building2 class="mr-2 h-4 w-4" />
-                    {{ company.name }}
+                <Link v-if="!company.current" class="block w-full" method="post" :href="switchUrl(company.ulid)" as="button">
+                    <Building2 class="mr-2 h-4 w-4 shrink-0" />
+                    <span class="truncate text-left" :title="company.name">{{ company.name }}</span>
                 </Link>
                 <span v-else class="flex w-full items-center font-medium">
-                    <Check class="mr-2 h-4 w-4" />
-                    {{ company.name }}
+                    <Check class="mr-2 h-4 w-4 shrink-0" />
+                    <span class="truncate" :title="company.name">{{ company.name }}</span>
                 </span>
             </DropdownMenuItem>
         </DropdownMenuGroup>
+        <DropdownMenuItem v-if="viaPlatform" :as-child="true">
+            <Link class="block w-full" :href="route('platform.impersonation.index')" as="button">
+                <List class="mr-2 h-4 w-4 shrink-0" />
+                {{ t('settings.all_companies') }}
+            </Link>
+        </DropdownMenuItem>
     </template>
     <DropdownMenuSeparator />
     <DropdownMenuItem :as-child="true">

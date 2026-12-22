@@ -87,3 +87,48 @@ it('lists customer tenants for the superadmin', function () {
             ->component('Platform/Impersonation/Index')
             ->where('tenants.data', fn ($tenants) => collect($tenants)->pluck('name')->sort()->values()->all() === ['Customer', 'Default']));
 });
+
+it('lists the companies in use in the user menu of a platform user, also while viewing as one', function () {
+    createTenant('ended')->update(['subscription_ends_on' => today()->subYear()]);
+    $companies = fn ($list) => collect($list)->pluck('current', 'name')->all();
+
+    $this->actingAs($this->superadmin)->get('/dashboard')
+        ->assertInertia(fn (Assert $page) => $page->where('companies', fn ($list) => $companies($list) === ['Customer' => false, 'Default' => false]));
+
+    $this->post("/platform/impersonation/{$this->customer->ulid}");
+    $this->get('/dashboard')
+        ->assertInertia(fn (Assert $page) => $page->where('companies', fn ($list) => $companies($list) === ['Customer' => true, 'Default' => false]));
+
+    // staff of a company never see the other companies
+    $this->actingAs(userWithRole('admin_company'))->get('/dashboard')
+        ->assertInertia(fn (Assert $page) => $page->where('companies', []));
+});
+
+it('does not list companies to a platform user who may not view as a company', function () {
+    asTenant($this->superadmin->tenant, fn () => Role::findByName('superadmin')->revokePermissionTo(Impersonation::PERMISSION));
+
+    $this->actingAs($this->superadmin)->get('/dashboard')
+        ->assertInertia(fn (Assert $page) => $page->where('companies', []));
+});
+
+it('moves straight from one company to another, logged in both', function () {
+    $other = createTenant('other');
+    $this->actingAs($this->superadmin)->post("/platform/impersonation/{$this->customer->ulid}");
+
+    $this->post("/platform/impersonation/{$other->ulid}")->assertRedirect(route('dashboard'));
+    $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('tenant.name', 'Other'));
+
+    expect(customerActivities($this)->pluck('event')->all())->toContain('started', 'stopped')
+        ->and(asTenant($other, fn () => Activity::pluck('event')->all()))->toContain('started');
+});
+
+it('lets central staff leave a read-only company for another one', function () {
+    $other = createTenant('other');
+    // central staff: may view as a company, without full access
+    asTenant($this->superadmin->tenant, fn () => Role::findByName('superadmin')->revokePermissionTo(Impersonation::FULL_ACCESS));
+    $this->customer->update(['subscription_starts_on' => today()->addMonth()]);
+    $this->actingAs($this->superadmin)->post("/platform/impersonation/{$this->customer->ulid}");
+
+    $this->post("/platform/impersonation/{$other->ulid}")->assertRedirect(route('dashboard'));
+    $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('tenant.name', 'Other'));
+});

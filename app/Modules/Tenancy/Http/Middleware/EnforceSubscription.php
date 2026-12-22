@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnforceSubscription
 {
     /** Routes that work whatever the subscription says. */
-    private const ALWAYS_ALLOWED = ['logout', 'platform.impersonation.destroy'];
+    private const ALWAYS_ALLOWED = ['logout', 'platform.impersonation.store', 'platform.impersonation.destroy'];
 
     public function __construct(
         private TenantContext $context,

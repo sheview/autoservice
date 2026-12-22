@@ -30,7 +30,7 @@ export interface SharedData {
     /** is_sample: the training company (SampleCompanySeeder), a banner shows on every page. */
     tenant: { name: string; is_platform: boolean; is_sample: boolean } | null;
     impersonation: { tenant: { name: string } } | null;
-    /** Companies this person also works in (one account each); empty for most people. */
+    /** Companies to move to from the user menu (staff: their own accounts; platform users: companies in use); empty for most people. */
     companies: { ulid: string; name: string; current: boolean }[];
     /** Sidebar items built on the server from config/modules.php; icon is a lucide icon name. */
     // tab: "{set}.{tab}" — shown as a tab bar on top of the pages of the set (ModuleTabs), not in the sidebar
