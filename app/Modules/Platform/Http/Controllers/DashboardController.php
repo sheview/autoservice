@@ -92,7 +92,7 @@ class DashboardController extends Controller
             'filters' => $filters,
             'customers' => $customers,
             'platform' => $platformHome ? [
-                ...$platformDashboard->handle(),
+                ...$platformDashboard->handle(withBackup: $user->can('platform.full_access')),
                 'can' => ['manage' => $user->can('platform.tenants')],
             ] : null,
             'trends' => function () use ($on, $user, $staff, $year, $thisYear, $ticketTrend, $assetTrend, $partTrend) {

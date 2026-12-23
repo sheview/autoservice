@@ -2,8 +2,10 @@
 
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
+use App\Modules\Platform\Support\BackupSettings;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\AssignTicket;
+use App\Modules\Service\Models\Ticket;
 use App\Modules\Tenancy\Models\Branch;
 use App\Modules\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\Notification;
@@ -87,12 +89,60 @@ it('gives the platform its customer companies, and the ones to renew first', fun
         ->where('platform.renewals', fn ($rows) => collect($rows)->pluck('name')->all() === ['Long gone', 'Gone', 'Soon', 'Later'])
         ->where('platform.renewals.2.subscription.days_left', 9)
         ->where('platform.can.manage', true)
-        ->has('platform.newest', 6));
+        ->has('platform.companies', 6)
+        ->where('platform.backup.state', 'never'));
 
     // inside a company, or for company users, there is no platform overview
     $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('platform', null));
     $this->actingAs($superadmin)->post("/platform/impersonation/{$this->tenant->ulid}");
     $this->actingAs($superadmin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('platform', null));
+});
+
+it('adds up how much the companies use the system, without the training company', function () {
+    $this->travelTo('2026-10-15 10:00');
+    $superadmin = createSuperadmin();
+    $busy = createTenant('busy');
+    $sample = createTenant('sample');
+    $sample->forceFill(['is_sample' => true])->save();
+
+    foreach ([[$busy, 2], [$sample, 3]] as [$company, $count]) {
+        asTenant($company, function () use ($count) {
+            $by = userWithRole('admin_company');
+            User::factory()->create(['is_active' => false]);
+            foreach (range(1, $count) as $i) {
+                openTicket($by);
+            }
+        });
+    }
+    asTenant($busy, function () {
+        $tickets = Ticket::orderBy('id')->get();
+        // one long past its time, one closed; and one of last month, deleted
+        $tickets[0]->forceFill(['resolve_due_at' => now()->subDay()])->save();
+        $tickets[1]->forceFill(['status' => Ticket::STATUS_CLOSED, 'closed_at' => now(), 'created_at' => now()->subMonth()])->save();
+        openTicket(User::first())->delete();
+    });
+
+    $this->actingAs($superadmin)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
+        // the default company has two active users (admin, technician), "busy" one
+        ->where('platform.usage', ['users' => 3, 'open' => 1, 'breached' => 1, 'opened_month' => 1, 'opened_last_month' => 1])
+        ->has('platform.trend.months', 12)
+        ->where('platform.trend.months.11', '2026-10')
+        ->where('platform.trend.opened.10', 1)->where('platform.trend.opened.11', 1)
+        ->where('platform.trend.closed.11', 1)
+        ->where('platform.companies', fn ($rows) => collect($rows)->pluck('name')->all() === ['Busy', 'Default', 'Sample'])
+        ->where('platform.companies.0.usage.open', 1)
+        ->where('platform.companies.2.usage.open', 3));
+});
+
+it('tells only who may open the backups that they fail', function () {
+    $superadmin = createSuperadmin();
+    $central = userWithRole('central_helpdesk', [], $superadmin->tenant);
+    BackupSettings::recordStatus(['last_success_at' => now()->subHours(2)->toDateTimeString()]);
+    $this->actingAs($superadmin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('platform.backup.state', 'ok'));
+
+    BackupSettings::recordStatus(['last_failure_at' => now()->toDateTimeString()]);
+    $this->actingAs($superadmin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('platform.backup.state', 'failing'));
+    $this->actingAs($central)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('platform.backup', null));
 });
 
 it('needs dashboard.view, and sends those without it to the first page of their menu', function () {
