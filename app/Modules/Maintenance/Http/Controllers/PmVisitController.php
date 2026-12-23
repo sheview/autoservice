@@ -74,6 +74,8 @@ class PmVisitController extends Controller
             'visits' => $visits->through(fn (PmVisit $visit) => [
                 ...$visit->only(['ulid', 'visit_no', 'round', 'status', 'items_count', 'checked_count', 'issue_count']),
                 'plan' => $visit->displayTitle(),
+                // One made by hand has its round in its name already.
+                'round' => $visit->pm_plan_id ? $visit->round : null,
                 'customer' => $customers[$visit->customer_id] ?? null,
                 'assignee' => $assignees[$visit->assignee_id] ?? $this->departmentLabel($visit, $departments),
                 'due_on' => $visit->due_on->toDateString(),
@@ -132,6 +134,7 @@ class PmVisitController extends Controller
                 'summary' => $hideWork && $visit->status !== PmVisit::STATUS_CANCELLED ? null : $visit->summary,
                 'revision_note' => $hideWork ? null : $visit->revision_note,
                 'title' => $visit->displayTitle(),
+                'round' => $visit->pm_plan_id ? $visit->round : null,
                 ...collect(['reviewed_at', 'approved_at', 'published_at', 'closed_at'])->mapWithKeys(fn ($field) => [$field => $visit->{$field}?->toIso8601String()]),
                 // Who signed (pm_signatures; else a signature drawn before those existed, kept as media).
                 'signatures' => collect([

@@ -43,6 +43,8 @@ const form = useForm({
     customer_id: props.customerId,
     contract_id: props.contractId,
     title: '',
+    round: '' as number | string,
+    installment: '' as number | string,
     due_on: '',
     scheduled_on: '',
     assignee_id: null as number | null,
@@ -102,8 +104,24 @@ const toggleAll = () => {
 
 const save = (draft: boolean) => {
     form.draft = draft;
-    form.transform((data) => ({ ...data, scheduled_on: data.scheduled_on || null })).post(route('maintenance.visits.store'));
+    form.transform((data) => ({
+        ...data,
+        scheduled_on: data.scheduled_on || null,
+        round: data.round || null,
+        installment: data.installment || null,
+    })).post(route('maintenance.visits.store'));
 };
+
+// As the server writes it (CreatePmWorkOrder): the name, then the round and the installment.
+const shownTitle = computed(() =>
+    [
+        form.title.trim(),
+        form.round ? t('pm_visits.title_round', { round: form.round }) : null,
+        form.installment ? t('pm_visits.installment', { installment: form.installment }) : null,
+    ]
+        .filter(Boolean)
+        .join(' '),
+);
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
 </script>
@@ -136,10 +154,25 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </select>
                     <InputError :message="form.errors.contract_id" />
                 </div>
-                <div class="grid content-start gap-2 sm:col-span-2">
-                    <Label for="title" required>{{ t('pm_visits.work_title') }}</Label>
-                    <Input id="title" v-model="form.title" :placeholder="t('pm_visits.work_title_placeholder')" required />
-                    <InputError :message="form.errors.title" />
+                <div class="grid gap-4 sm:col-span-2 sm:grid-cols-[1fr_7rem_7rem]">
+                    <div class="grid content-start gap-2">
+                        <Label for="title" required>{{ t('pm_visits.work_title') }}</Label>
+                        <Input id="title" v-model="form.title" :placeholder="t('pm_visits.work_title_placeholder')" maxlength="220" required />
+                        <InputError :message="form.errors.title" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="round">{{ t('pm_visits.round_field') }}</Label>
+                        <Input id="round" v-model="form.round" type="number" inputmode="numeric" min="1" max="999" />
+                        <InputError :message="form.errors.round" />
+                    </div>
+                    <div class="grid content-start gap-2">
+                        <Label for="installment">{{ t('pm_visits.installment_field') }}</Label>
+                        <Input id="installment" v-model="form.installment" type="number" inputmode="numeric" min="1" max="999" />
+                        <InputError :message="form.errors.installment" />
+                    </div>
+                    <p v-if="form.title.trim() && (form.round || form.installment)" class="text-xs text-muted-foreground sm:col-span-3">
+                        {{ t('pm_visits.work_title_shown', { title: shownTitle }) }}
+                    </p>
                 </div>
                 <div class="grid content-start gap-2">
                     <Label for="due_on" required>{{ t('pm_visits.due_on') }}</Label>

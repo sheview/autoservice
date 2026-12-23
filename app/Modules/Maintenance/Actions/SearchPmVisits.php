@@ -61,6 +61,7 @@ class SearchPmVisits
             ])
             ->when($search !== '', fn (Builder $q) => $q->where(fn ($q) => $q
                 ->where('visit_no', 'like', "%{$search}%")
+                ->orWhere('title', 'like', "%{$search}%")
                 ->orWhereHas('plan', fn ($q) => $q->where('title', 'like', "%{$search}%"))))
             ->when($status === 'open', fn (Builder $q) => $q->whereIn('status', PmVisit::OPEN_STATUSES))
             ->when($status === 'overdue', fn (Builder $q) => $q->whereIn('status', PmVisit::OPEN_STATUSES)->where('due_on', '<', $today))

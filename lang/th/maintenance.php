@@ -213,6 +213,8 @@ return [
 
     // Field names for validation messages.
     'fields' => [
+        'round' => 'ครั้งที่',
+        'installment' => 'งวดที่',
         'name' => 'ชื่อ Template',
         'code' => 'รหัส Template',
         'instrument_id' => 'เครื่องมือวัด',

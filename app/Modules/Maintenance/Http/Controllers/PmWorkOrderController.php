@@ -81,7 +81,10 @@ class PmWorkOrderController extends Controller
                     $fail(__('maintenance.visits.contract_other_customer'));
                 }
             }],
-            'title' => ['required', 'string', 'max:255'],
+            // With the round and the installment written after it (CreatePmWorkOrder) it still fits its column.
+            'title' => ['required', 'string', 'max:220'],
+            'round' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'installment' => ['nullable', 'integer', 'min:1', 'max:999'],
             'due_on' => ['required', 'date'],
             'scheduled_on' => ['nullable', 'date'],
             'assignee_id' => ['nullable', 'integer', Rule::in($this->usersWithPermission->handle(PmPlanRequest::ASSIGNABLE_PERMISSION)->pluck('id')->all())],

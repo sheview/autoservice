@@ -219,3 +219,21 @@ it('shows a work order to the technician who made it for someone else, without l
     $this->actingAs($other)->get("/pm-visits/{$visit->ulid}")->assertForbidden();
     $this->actingAs($other)->get('/pm-visits')->assertInertia(fn (Assert $page) => $page->where('visits.total', 0));
 });
+
+it('writes the round and the installment after the name of a work order, and finds it by them', function () {
+    ($this->create)(['round' => 2, 'installment' => 1])->assertSessionHasNoErrors();
+    ($this->create)(['title' => 'PM Switch', 'installment' => 3])->assertSessionHasNoErrors();
+    ($this->create)(['title' => 'PM ไม่มีงวด'])->assertSessionHasNoErrors();
+    ($this->create)(['round' => 0])->assertSessionHasErrors('round');
+
+    expect(PmVisit::orderBy('id')->pluck('title')->all())->toBe(['PM UPS ห้อง Server ครั้งที่ 2 งวดที่ 1', 'PM Switch งวดที่ 3', 'PM ไม่มีงวด'])
+        ->and(PmVisit::orderBy('id')->first()->round)->toBe(2);
+
+    $found = fn (string $search) => $this->actingAs($this->helpdesk)->get('/pm-visits?search='.urlencode($search));
+    $found('ครั้งที่ 2')->assertInertia(fn (Assert $page) => $page->where('visits.total', 1)->where('visits.data.0.plan', 'PM UPS ห้อง Server ครั้งที่ 2 งวดที่ 1'));
+    $found('งวดที่ 3')->assertInertia(fn (Assert $page) => $page->where('visits.total', 1)->where('visits.data.0.plan', 'PM Switch งวดที่ 3'));
+
+    // on the head of the sheet too
+    $visit = PmVisit::orderBy('id')->first();
+    $this->actingAs($this->helpdesk)->get("/pm-visits/{$visit->ulid}/sheet?print=1")->assertOk()->assertSee('ครั้งที่ 2');
+});
