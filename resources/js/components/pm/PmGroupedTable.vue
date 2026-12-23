@@ -30,6 +30,8 @@ const props = defineProps<{
     working: boolean;
     reasons: string[];
     highlighted: number | null;
+    // each piece's number on the page, by item id
+    numbers: Map<number, number>;
     busy: boolean;
 }>();
 const emit = defineEmits<{ saved: [item: RowItem]; pass: [ids: number[]] }>();
@@ -101,6 +103,7 @@ const pending = computed(() => props.places.flatMap((place) => place.sets.flatMa
                                 :working="working"
                                 :reasons="reasons"
                                 :part="i > 0"
+                                :number="numbers.get(row.id)"
                                 :highlighted="highlighted === row.id"
                                 @saved="emit('saved', $event)"
                             />

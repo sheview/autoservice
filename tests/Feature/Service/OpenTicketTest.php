@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Contract\Models\Contract;
+use App\Modules\Contract\Models\Customer;
 use App\Modules\Contract\Models\CustomerSite;
 use App\Modules\Identity\Models\User;
 use App\Modules\Service\Models\Holiday;
@@ -285,4 +287,59 @@ it('takes "-" as the brand and model of a device not in the system, and as a ser
 
     expect(Ticket::first()->only(['device_brand', 'device_model', 'device_serial', 'device_serial_unknown']))
         ->toBe(['device_brand' => '-', 'device_model' => '-', 'device_serial' => null, 'device_serial_unknown' => true]);
+});
+
+it('adds a customer that is not there yet from the ticket form, and refuses one that is', function () {
+    $page = route('service.tickets.create');
+    $this->actingAs($this->helpdesk)->get($page)->assertInertia(fn ($p) => $p->where('can.createCustomer', true)->where('can.createContract', false));
+
+    $this->actingAs($this->helpdesk)->from($page)->post('/customers/quick', ['name' => 'บริษัท ทดสอบเพิ่มเร็ว จำกัด', 'contact_name' => 'คุณเอ', 'phone' => '021234567'])
+        ->assertRedirect($page)->assertSessionHasNoErrors();
+    $customer = Customer::query()->where('name', 'บริษัท ทดสอบเพิ่มเร็ว จำกัด')->sole();
+    expect($customer->code)->toStartWith('CUST')->and($customer->contact_name)->toBe('คุณเอ');
+
+    // the same company written another way
+    foreach (['บริษัท ทดสอบเพิ่มเร็ว จำกัด', 'ทดสอบเพิ่มเร็ว', 'บจก.ทดสอบ เพิ่มเร็ว', 'บริษัท ทดสอบเพิ่มเร็ว จำกัด (มหาชน)'] as $name) {
+        $this->actingAs($this->helpdesk)->post('/customers/quick', ['name' => $name])
+            ->assertSessionHasErrors(['name' => __('contract.customers.already_there', ['name' => $customer->name, 'code' => $customer->code])]);
+    }
+
+    $this->actingAs(userWithRole('technician'))->post('/customers/quick', ['name' => 'ลูกค้าอื่น'])->assertForbidden();
+
+    // another company does not see it, and may have a customer of the same name
+    $other = userWithRole('helpdesk', tenant: createTenant('other-quick'));
+    $this->actingAs($other)->post('/customers/quick', ['name' => 'ทดสอบเพิ่มเร็ว'])->assertSessionHasNoErrors();
+});
+
+it('adds a project for a customer with none running, covering the device of the ticket, and never a second one', function () {
+    $admin = userWithRole('admin_company');
+    $customer = createCustomer(['name' => 'ลูกค้าไม่มีโครงการ']);
+    $asset = createAsset(createAssetCategory(['name' => 'Quick', 'code_prefix' => 'QCK']), ['customer_id' => $customer->id]);
+    $data = ['customer_id' => $customer->id, 'asset_id' => $asset->id, 'contract_no' => 'PRJ-1', 'title' => 'โครงการใหม่', 'service_window' => '8x5',
+        'starts_on' => now()->toDateString(), 'ends_on' => now()->addYear()->toDateString()];
+
+    // helpdesk has no contracts.create by default
+    $this->actingAs($this->helpdesk)->post('/contracts/quick', $data)->assertForbidden();
+    // it must be running today, or it would not cover the job
+    $this->actingAs($admin)->post('/contracts/quick', ['starts_on' => now()->addDay()->toDateString()] + $data)->assertSessionHasErrors('starts_on');
+    // another customer's device: nothing is saved
+    $foreign = createAsset($asset->category, ['customer_id' => createCustomer()->id]);
+    $this->actingAs($admin)->post('/contracts/quick', ['asset_id' => $foreign->id] + $data)->assertSessionHasErrors('asset_ids');
+    expect(Contract::query()->where('contract_no', 'PRJ-1')->exists())->toBeFalse();
+
+    $this->actingAs($admin)->post('/contracts/quick', $data)->assertSessionHasNoErrors();
+    $this->actingAs($admin)->get("/tickets/create?customer_id={$customer->id}&asset_id={$asset->id}")
+        ->assertInertia(fn ($p) => $p->has('contracts', 1)->where('contracts.0.contract_no', 'PRJ-1'));
+
+    $this->actingAs($admin)->post('/contracts/quick', ['contract_no' => 'PRJ-2'] + $data)
+        ->assertSessionHasErrors(['contract_no' => __('contract.contracts.already_there', ['no' => 'PRJ-1', 'title' => 'โครงการใหม่'])]);
+
+    // a device outside the project: the form says which project the customer has
+    $outside = createAsset($asset->category, ['customer_id' => $customer->id]);
+    $this->actingAs($admin)->get("/tickets/create?customer_id={$customer->id}&asset_id={$outside->id}")
+        ->assertInertia(fn ($p) => $p->has('contracts', 0)->where('customerContracts', ['PRJ-1 — โครงการใหม่']));
+
+    // another company's customer is out of reach
+    $stranger = userWithRole('admin_company', tenant: createTenant('other-project'));
+    $this->actingAs($stranger)->post('/contracts/quick', ['contract_no' => 'X-1', 'asset_id' => null] + $data)->assertSessionHasErrors('customer_id');
 });

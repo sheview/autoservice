@@ -15,10 +15,12 @@
 
 <section>
     <h2>{{ __('document.pm_sheet.summary') }}</h2>
+    {{-- Nothing inspected yet: the counts stay blank, to be written by hand. --}}
+    @php($blank = ($totals['pending'] ?? 0) === $totals['total'])
     <div class="counts">
         <div><b>{{ $totals['total'] }}</b>{{ __('document.pm_sheet.total') }}</div>
-        @foreach (['passed', 'failed', 'not_inspected', 'pending'] as $result)
-            <div class="result-{{ $result }}"><b>{{ $totals[$result] ?? 0 }}</b>{{ __('document.pm_sheet.'.$result) }}</div>
+        @foreach (['passed', 'failed', 'not_inspected'] as $result)
+            <div class="result-{{ $result }}"><b>{!! $blank ? '&nbsp;' : ($totals[$result] ?? 0) !!}</b>{{ __('document.pm_sheet.'.$result) }}</div>
         @endforeach
     </div>
     @if ($visit['summary'])
@@ -42,8 +44,8 @@
                 <tr>
                     <td class="center">{{ $i + 1 }}</td>
                     <td><span style="font-family: monospace">{{ $item['asset']['asset_code'] ?? '-' }}</span> {{ $item['asset']['name'] ?? '' }}</td>
-                    <td class="result-{{ $item['result'] }}">{{ __('ui.pm_visits.results.'.$item['result']) }}</td>
-                    <td>{{ implode(', ', $item['failures']) ?: '-' }}</td>
+                    <td class="result-{{ $item['result'] }}">{{ $item['result'] === 'pending' ? '' : __('ui.pm_visits.results.'.$item['result']) }}</td>
+                    <td>{{ implode(', ', $item['failures']) ?: ($item['result'] === 'pending' ? '' : '-') }}</td>
                 </tr>
             @endforeach
         </tbody>

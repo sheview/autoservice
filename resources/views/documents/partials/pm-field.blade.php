@@ -124,7 +124,7 @@
             <td>{{ $check['label'] }}</td>
             <td class="muted">{{ $range }}</td>
             <td class="{{ $check['type'] === 'textarea' ? 'pre' : '' }}" style="{{ $pending ? '' : ($verdictStyle[$check['verdict'] ?? ''] ?? '') }}">
-                {{ $outcome }}@if (($check['verdict'] ?? null) === 'fail' && $check['type'] !== 'pass_fail' && ! $pending) ({{ __('document.pm.fail') }})@endif
+                {{ $pending ? '' : $outcome }}@if (($check['verdict'] ?? null) === 'fail' && $check['type'] !== 'pass_fail' && ! $pending) ({{ __('document.pm.fail') }})@endif
             </td>
             <td class="pre">{{ $check['remark'] ?? '' }}</td>
         </tr>

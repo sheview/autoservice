@@ -43,6 +43,8 @@ class UserRequest extends FormRequest
                 // users.manage scope branch: only into the manager's own branch (or none).
                 ...(DataScope::of($this->user(), 'users.manage') === PermissionCatalog::SCOPE_BRANCH
                     ? [Rule::in(array_filter([$this->user()->branch_id]))] : [])],
+            // Staff only: jobs given to a department are seen by everyone in it.
+            'department_id' => ['nullable', 'integer', 'prohibits:customer_id', Rule::exists('departments', 'id')->whereNull('deleted_at')],
             // Set = a customer account (Contract module customer), which must have the customer role.
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'employee_code' => ['nullable', 'string', 'max:50'],

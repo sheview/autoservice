@@ -18,12 +18,12 @@
     .head .qr { width: 22mm; text-align: center; font-size: 7pt; color: #555; }
     .head .qr svg { width: 22mm; height: 22mm; }
     .title { font-size: 12.5pt; font-weight: 700; }
-    .counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; text-align: center; }
+    .counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; text-align: center; }
     .counts div { border: 1px solid #999; padding: 4px; }
     .counts b { display: block; font-size: 14pt; }
     .result-passed { color: #166534; font-weight: 600; }
     .result-failed { color: #b91c1c; font-weight: 700; }
-    .result-not_inspected, .result-pending { color: #555; }
+    .result-not_inspected { color: #555; }
     .pm-grid { width: 100%; margin: 3px 0; border-collapse: collapse; }
     .pm-grid th, .pm-grid td { border: 1px solid #ccc; padding: 1px 4px; font-size: 9pt; text-align: center; }
     .pm-grid td:first-child { text-align: left; }

@@ -5,6 +5,7 @@ namespace App\Modules\Service\Http\Requests;
 use App\Modules\Asset\Actions\AssetSummaries;
 use App\Modules\Contract\Actions\CoveringContracts;
 use App\Modules\Document\Support\Attachments;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Http\Controllers\TicketController;
@@ -36,6 +37,7 @@ class OpenTicketRequest extends FormRequest
                 'contract_id' => null,
                 'assignee_id' => null,
                 'assignee_role' => null,
+                'assignee_department_id' => null,
                 // The person reporting is the account holder unless they name someone else.
                 'contact_name' => $this->filled('contact_name') ? $this->input('contact_name') : $user->name,
                 'contact_phone' => $this->filled('contact_phone') ? $this->input('contact_phone') : $user->phone,
@@ -104,9 +106,10 @@ class OpenTicketRequest extends FormRequest
             'source' => ['required', Rule::in(Ticket::SOURCES)],
             'contact_name' => [Rule::requiredIf($this->isStaff()), 'nullable', 'string', 'max:255'],
             'contact_phone' => [Rule::requiredIf($this->isStaff()), 'nullable', 'string', 'max:50'],
-            // Staff who may assign must pick who takes the job — a person, or a role (everyone with it
+            // Staff who may assign must pick who takes the job — a person, a department or a role (everyone in it
             // sees the job): no ticket is left unassigned on opening.
-            'assignee_id' => [Rule::requiredIf($this->mustAssign() && ! $this->filled('assignee_role')), 'nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'assignee_id' => [Rule::requiredIf($this->mustAssign() && ! $this->filled('assignee_role') && ! $this->filled('assignee_department_id')), 'nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'assignee_department_id' => ['nullable', 'integer', app(DepartmentsWithPermission::class)->rule(TicketController::ASSIGNABLE_PERMISSION)],
             'assignee_role' => ['nullable', 'string', Rule::in(array_column(app(RolesWithPermission::class)->handle(TicketController::ASSIGNABLE_PERMISSION), 'name'))],
             // A device not in the system: what it is, and its serial unless that is knowingly unknown.
             'device_name' => [Rule::requiredIf($this->unregistered()), 'nullable', 'string', 'max:255'],
@@ -170,7 +173,7 @@ class OpenTicketRequest extends FormRequest
                     return;
                 }
 
-                if (($this->filled('assignee_id') || $this->filled('assignee_role')) && ! $this->user()->can('tickets.assign')) {
+                if (($this->filled('assignee_id') || $this->filled('assignee_role') || $this->filled('assignee_department_id')) && ! $this->user()->can('tickets.assign')) {
                     $validator->errors()->add('assignee_id', __('service.tickets.cannot_assign'));
                 }
 

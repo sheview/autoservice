@@ -18,7 +18,8 @@ use Illuminate\Validation\ValidationException;
  * none listed, the equipment of its plan (pm_plan_assets), else every asset its contract covers
  * now — together with their parts (a PC's monitor: checked as a set, one row each; parts of another
  * customer are left out). Each item gets a copy of its template (PmTemplateResolver), a part the
- * one of its own kind. Whoever starts an unassigned work order becomes its technician.
+ * one of its own kind. Whoever starts an unassigned work order, or one
+ * given to a department, becomes its technician.
  */
 class StartPmVisit
 {

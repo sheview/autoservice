@@ -16,7 +16,7 @@ class SaveUser
     public function __construct(private GuardLastAdmin $guardLastAdmin) {}
 
     /**
-     * @param  array{name: string, email: string, password?: string|null, branch_id?: int|null,
+     * @param  array{name: string, email: string, password?: string|null, branch_id?: int|null, department_id?: int|null,
      *     employee_code?: string|null, position?: string|null, phone?: string|null,
      *     service_lines?: list<string>, is_active?: bool, role: string, login_user_id?: int|null}  $data
      */

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Asset\Actions\AssetSummaries;
 use App\Modules\Contract\Actions\ContractDetails;
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Maintenance\Actions\AddPmVisitItems;
@@ -36,6 +37,7 @@ class PmWorkOrderController extends Controller
         private ContractDetails $contractDetails,
         private AssetSummaries $assetSummaries,
         private UsersWithPermission $usersWithPermission,
+        private DepartmentsWithPermission $departments,
     ) {}
 
     /**
@@ -61,6 +63,7 @@ class PmWorkOrderController extends Controller
             'templates' => $templatesFor->handle(array_column($assets, 'id')),
             // every form that may be picked by hand instead
             'templateOptions' => PmTemplateResolver::load()->options(),
+            'assigneeDepartments' => $this->departments->handle(PmPlanRequest::ASSIGNABLE_PERMISSION),
             'assignees' => $this->usersWithPermission->handle(PmPlanRequest::ASSIGNABLE_PERMISSION)
                 ->map(fn (User $user) => $user->only(['id', 'name']))->values(),
         ]);
@@ -82,6 +85,7 @@ class PmWorkOrderController extends Controller
             'due_on' => ['required', 'date'],
             'scheduled_on' => ['nullable', 'date'],
             'assignee_id' => ['nullable', 'integer', Rule::in($this->usersWithPermission->handle(PmPlanRequest::ASSIGNABLE_PERMISSION)->pluck('id')->all())],
+            'assignee_department_id' => ['nullable', 'integer', $this->departments->rule(PmPlanRequest::ASSIGNABLE_PERMISSION)],
             'asset_ids' => ['array', 'max:500'],
             'asset_ids.*' => ['integer', 'distinct'],
             'templates' => ['array'],

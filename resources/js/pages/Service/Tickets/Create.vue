@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import AssigneeSelect from '@/components/AssigneeSelect.vue';
 import AttachmentPicker from '@/components/AttachmentPicker.vue';
+import CustomerPicker from '@/components/CustomerPicker.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import ListThumb from '@/components/ListThumb.vue';
@@ -7,6 +9,7 @@ import QuickPicks from '@/components/QuickPicks.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketTitlePicker from '@/components/TicketTitlePicker.vue';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDevicePicks, type DevicePicks } from '@/composables/useDevicePicks';
@@ -14,6 +17,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Plus } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
 interface AssetOption {
@@ -54,8 +58,13 @@ const props = defineProps<{
     customers: { id: number; code: string; name: string }[];
     assetOptions: AssetOption[];
     contracts: CoveringContract[];
+    // The customer's running projects (labels) when a device is picked, whether or not they cover it.
+    customerContracts: string[];
+    can: { createCustomer: boolean; createContract: boolean };
+    serviceWindows: string[];
     assignees: { id: number; name: string }[];
     assigneeRoles: { name: string; label: string }[];
+    assigneeDepartments: { id: number; name: string; people: number }[];
     contactPeople: ContactPerson[];
     // Names of the chosen customer's sites: offered as where a device not in the system is.
     sites: string[];
@@ -87,8 +96,9 @@ const form = useForm({
     contact_name: '',
     contact_phone: '',
     assignee_id: null as number | null,
-    // Or a whole role: everyone with it sees the job in their work, whoever starts it takes it.
+    // Or a whole role or department: everyone in it sees the job in their work, whoever starts it takes it.
     assignee_role: null as string | null,
+    assignee_department_id: null as number | null,
     // A device not in the system, described by hand (ignored when an asset is picked).
     device_name: '',
     device_brand: '',
@@ -168,7 +178,7 @@ watch(
             selectedAsset.value = null;
             form.asset_id = null;
         }
-        reload(['contracts', 'assetOptions', 'contactPeople', 'sites']);
+        reload(['contracts', 'customerContracts', 'assetOptions', 'contactPeople', 'sites']);
     },
 );
 
@@ -179,13 +189,13 @@ const pickAsset = (asset: AssetOption) => {
     if (asset.customer_id) form.customer_id = asset.customer_id;
     offerContact(asset);
     assetSearch.value = '';
-    reload(['contracts']);
+    reload(['contracts', 'customerContracts']);
 };
 
 const clearAsset = () => {
     selectedAsset.value = null;
     form.asset_id = null;
-    reload(['contracts']);
+    reload(['contracts', 'customerContracts']);
 };
 
 // A covering contract from the list, or a job outside any: the only choice when none covers it.
@@ -211,14 +221,6 @@ watch(
 
 const contract = computed(() => (outside.value ? null : (props.contracts.find((c) => c.id === form.contract_id) ?? null)));
 
-// One select for a person ("user:ID") or a role ("role:name").
-const assigneeChoice = computed({
-    get: () => (form.assignee_id ? `user:${form.assignee_id}` : form.assignee_role ? `role:${form.assignee_role}` : ''),
-    set: (value: string) => {
-        form.assignee_id = value.startsWith('user:') ? Number(value.slice(5)) : null;
-        form.assignee_role = value.startsWith('role:') ? value.slice(5) : null;
-    },
-});
 // The priority comes from the title (the server sets it the same way): shown, not picked.
 const priority = computed(() => props.titlePriorities[form.title.trim()] ?? props.defaultPriority);
 const sla = computed(() => contract.value?.slas[priority.value] ?? null);
@@ -238,6 +240,52 @@ const submit = () => {
     });
 };
 
+// A new customer's contact is most likely the one reporting: offered, never overwriting what was typed.
+const customerCreated = (contact: { name: string; phone: string }) => {
+    form.clearErrors('customer_id');
+    if (form.contact_name.trim() === '' && form.contact_phone.trim() === '') {
+        form.contact_name = contact.name;
+        form.contact_phone = contact.phone;
+    }
+};
+
+// A project for a customer with none running, added without leaving the form.
+const customerName = computed(() => props.customers.find((c) => c.id === form.customer_id)?.name ?? '');
+const canAddProject = computed(
+    () => props.can.createContract && form.customer_id !== null && !props.contracts.length && !props.customerContracts.length,
+);
+const addingProject = ref(false);
+const isoDate = (date: Date) => date.toLocaleDateString('en-CA');
+const project = useForm({
+    customer_id: null as number | null,
+    asset_id: null as number | null,
+    contract_no: '',
+    title: '',
+    starts_on: '',
+    ends_on: '',
+    service_window: '8x5',
+});
+const addProject = () => {
+    const today = new Date();
+    project.reset();
+    project.clearErrors();
+    project.customer_id = form.customer_id;
+    project.asset_id = form.asset_id;
+    project.starts_on = isoDate(today);
+    project.ends_on = isoDate(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate() - 1));
+    addingProject.value = true;
+};
+const saveProject = () =>
+    project.post(route('contract.quick.contract'), {
+        preserveScroll: true,
+        preserveState: true,
+        // The new project is then the only covering one, and gets chosen (watch on contracts).
+        onSuccess: () => {
+            addingProject.value = false;
+            reload(['contracts', 'customerContracts']);
+        },
+    });
+
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
 </script>
 
@@ -250,14 +298,15 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
             <form class="space-y-8" @submit.prevent="submit">
                 <section class="grid gap-6 sm:grid-cols-2">
-                    <div v-if="customers.length && !customerAccount" class="grid content-start gap-2 sm:col-span-2">
+                    <div v-if="(customers.length || can.createCustomer) && !customerAccount" class="grid content-start gap-2 sm:col-span-2">
                         <Label for="customer_id" required>{{ t('tickets.customer') }}</Label>
-                        <select id="customer_id" v-model="form.customer_id" required :class="selectClass">
-                            <option :value="null" disabled>{{ t('tickets.choose_customer') }}</option>
-                            <option v-for="customer in customers" :key="customer.id" :value="customer.id">
-                                {{ customer.name }} ({{ customer.code }})
-                            </option>
-                        </select>
+                        <CustomerPicker
+                            id="customer_id"
+                            v-model="form.customer_id"
+                            :customers="customers"
+                            :can-create="can.createCustomer"
+                            @created="customerCreated"
+                        />
                         <InputError :message="form.errors.customer_id" />
                     </div>
 
@@ -378,10 +427,21 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                             <option value="outside">{{ t('tickets.outside_option') }}</option>
                         </select>
                         <p v-else-if="form.customer_id" class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                            {{ t('tickets.outside_none_hint') }}
+                            {{
+                                customerContracts.length
+                                    ? t('tickets.device_not_in_project', { projects: customerContracts.join(', ') })
+                                    : t('tickets.outside_none_hint')
+                            }}
                         </p>
                         <p v-else class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{{ t('tickets.contract_pick_customer') }}</p>
                         <InputError :message="form.errors.contract_id" />
+                        <div v-if="canAddProject" class="flex flex-wrap items-center gap-3 text-sm">
+                            <span>{{ t('tickets.project_missing') }}</span>
+                            <Button type="button" size="sm" variant="outline" @click="addProject">
+                                <Plus class="size-4" />
+                                {{ t('tickets.add_project') }}
+                            </Button>
+                        </div>
 
                         <div v-if="outside && form.customer_id" class="grid gap-4 sm:grid-cols-2">
                             <div class="grid content-start gap-2">
@@ -489,19 +549,21 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
                     <div v-if="assignees.length" class="grid content-start gap-2 sm:col-span-2">
                         <Label for="assignee_id" required>{{ t('tickets.assignee') }}</Label>
-                        <select id="assignee_id" v-model="assigneeChoice" :class="selectClass" required>
-                            <option value="" disabled>{{ t('tickets.choose_assignee') }}</option>
-                            <optgroup :label="t('tickets.assign_people')">
-                                <option v-for="user in assignees" :key="user.id" :value="`user:${user.id}`">{{ user.name }}</option>
-                            </optgroup>
-                            <optgroup v-if="assigneeRoles.length" :label="t('tickets.assign_roles')">
-                                <option v-for="role in assigneeRoles" :key="role.name" :value="`role:${role.name}`">
-                                    {{ t('tickets.role_option', { role: role.label }) }}
-                                </option>
-                            </optgroup>
-                        </select>
+                        <AssigneeSelect
+                            id="assignee_id"
+                            v-model:user="form.assignee_id"
+                            v-model:department="form.assignee_department_id"
+                            v-model:role="form.assignee_role"
+                            :people="assignees"
+                            :departments="assigneeDepartments"
+                            :roles="assigneeRoles"
+                            :empty="t('tickets.choose_assignee')"
+                            must-choose
+                            :class="selectClass"
+                            required
+                        />
                         <p class="text-xs text-muted-foreground">{{ t('tickets.assign_role_hint') }}</p>
-                        <InputError :message="form.errors.assignee_id || form.errors.assignee_role" />
+                        <InputError :message="form.errors.assignee_id || form.errors.assignee_department_id || form.errors.assignee_role" />
                     </div>
 
                     <div class="grid content-start gap-2 sm:col-span-2">
@@ -517,6 +579,52 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     </Button>
                 </div>
             </form>
+
+            <Dialog v-model:open="addingProject">
+                <DialogContent>
+                    <form class="space-y-4" @submit.prevent="saveProject">
+                        <DialogHeader>
+                            <DialogTitle>{{ t('tickets.add_project') }}</DialogTitle>
+                            <DialogDescription>{{ t('tickets.add_project_hint', { customer: customerName }) }}</DialogDescription>
+                        </DialogHeader>
+                        <div class="grid gap-2">
+                            <Label for="project_no" required>{{ t('tickets.project_no') }}</Label>
+                            <Input id="project_no" v-model="project.contract_no" required maxlength="50" />
+                            <InputError :message="project.errors.contract_no || project.errors.customer_id" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="project_title" required>{{ t('tickets.project_title') }}</Label>
+                            <Input id="project_title" v-model="project.title" required maxlength="255" />
+                            <InputError :message="project.errors.title" />
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="grid content-start gap-2">
+                                <Label for="project_starts_on" required>{{ t('contracts.starts_on') }}</Label>
+                                <Input id="project_starts_on" v-model="project.starts_on" type="date" required />
+                                <InputError :message="project.errors.starts_on" />
+                            </div>
+                            <div class="grid content-start gap-2">
+                                <Label for="project_ends_on" required>{{ t('contracts.ends_on') }}</Label>
+                                <Input id="project_ends_on" v-model="project.ends_on" type="date" required />
+                                <InputError :message="project.errors.ends_on" />
+                            </div>
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="project_window" required>{{ t('contracts.service_window') }}</Label>
+                            <select id="project_window" v-model="project.service_window" :class="selectClass">
+                                <option v-for="serviceWindow in serviceWindows" :key="serviceWindow" :value="serviceWindow">
+                                    {{ serviceWindow }}
+                                </option>
+                            </select>
+                            <InputError :message="project.errors.service_window || (project.errors as Record<string, string>).asset_ids" />
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" @click="addingProject = false">{{ t('common.cancel') }}</Button>
+                            <Button :disabled="project.processing">{{ t('tickets.add_project') }}</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </div>
     </AppLayout>
 </template>

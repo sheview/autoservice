@@ -50,7 +50,7 @@ class OpenTicket
      */
     public function handle(User $actor, array $data, bool $assignOpener = false, array $attachments = []): Ticket
     {
-        if ($assignOpener && empty($data['assignee_id']) && empty($data['assignee_role']) && $actor->customer_id === null
+        if ($assignOpener && empty($data['assignee_id']) && empty($data['assignee_role']) && empty($data['assignee_department_id']) && $actor->customer_id === null
             && ! $actor->can('tickets.assign') && $actor->can(TicketController::ASSIGNABLE_PERMISSION)) {
             $data['assignee_id'] = $actor->id;
         }
@@ -67,7 +67,7 @@ class OpenTicket
 
             $asset = isset($data['asset_id']) ? ($this->assetDetails->handle([$data['asset_id']])[$data['asset_id']] ?? null) : null;
 
-            $ticket = new Ticket(collect($data)->except(['assignee_id', 'assignee_role'])->all());
+            $ticket = new Ticket(collect($data)->except(['assignee_id', 'assignee_role', 'assignee_department_id'])->all());
             if ($asset !== null) {
                 $this->copyDevice($ticket, $asset['id']);
             }
@@ -81,9 +81,9 @@ class OpenTicket
 
             $this->recordEvent->handle($ticket, TicketEvent::TYPE_CREATED, $actor, ['to_status' => Ticket::STATUS_NEW]);
 
-            // To a person, or else to a role (everyone with it sees the job; whoever starts it takes it).
-            if (! empty($data['assignee_id']) || ! empty($data['assignee_role'])) {
-                app(AssignTicket::class)->handle($ticket, $data['assignee_id'] ?? null, $actor, $data['assignee_role'] ?? null);
+            // To a person, or else to a department or a role (everyone in it sees the job; whoever starts it takes it).
+            if (! empty($data['assignee_id']) || ! empty($data['assignee_role']) || ! empty($data['assignee_department_id'])) {
+                app(AssignTicket::class)->handle($ticket, $data['assignee_id'] ?? null, $actor, $data['assignee_role'] ?? null, $data['assignee_department_id'] ?? null);
             }
 
             // A ticket from the portal needs someone to pick it up.

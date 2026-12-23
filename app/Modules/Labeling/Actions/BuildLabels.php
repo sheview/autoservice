@@ -36,6 +36,8 @@ class BuildLabels
 
         return array_map(fn (array $asset) => [
             ...collect($asset)->only(['ulid', 'asset_code', 'name', 'category', 'serial_number', 'property_no', 'brand', 'model'])->all(),
+            // Only the detailed label has room for it.
+            'ip_address' => $detailed ? ($asset['ip_address'] ?? null) : null,
             'customer' => $customers[$asset['customer_id']] ?? null,
             'province' => $asset['branch_province'] ?? null,
             'contract' => $detailed && $contractOn ? $this->contract($asset['id']) : null,

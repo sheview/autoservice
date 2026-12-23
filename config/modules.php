@@ -66,7 +66,7 @@ return [
         // Preventive maintenance: work orders opened for a contract (or cut from a plan, when rounds should be made
         // ahead), checked, approved and reported to customers.
         // "tab" = shown as a tab bar on top of the pages ("{set}.{tab}"): the sidebar keeps only the first
-        // item of the set the user may open, the others are tabs (ภาพรวม / ใบงาน PM / แผน PM / ตั้งค่า PM)
+        // item of the set the user may open, the others are tabs (ภาพรวม / ใบงาน PM / ตั้งค่า PM)
         // and, within a tab, sub-tabs. A customer account only has its reports.
         // The PM menu is for those who run the work; technicians work from "งานของฉัน" (the
         // work orders and the field pages still open by their own permissions).
@@ -74,10 +74,11 @@ return [
         ['group' => 'pm', 'tab' => 'pm.overview', 'title' => 'nav.pm_dashboard', 'route' => 'maintenance.dashboard', 'icon' => 'gauge', 'permission' => 'pm-reports.view', 'module' => 'maintenance', 'staff' => true],
         // Customer accounts see their own customer's published reports here.
         ['group' => 'pm', 'tab' => 'pm.overview', 'title' => 'nav.pm_customer_reports', 'route' => 'maintenance.customer-reports.index', 'icon' => 'file-text', 'permission' => 'pm-reports.view', 'module' => 'maintenance'],
-        ['group' => 'pm', 'tab' => 'pm.plans', 'title' => 'nav.pm_plans', 'route' => 'maintenance.plans.index', 'icon' => 'calendar-check', 'pinned' => true, 'permission' => ['pm-plans.create', 'pm-plans.update'], 'module' => 'maintenance', 'staff' => true],
+        // PM plans have no menu: work orders are made directly, from the button on their list. Plans already made keep cutting their rounds
+        // and open from their work orders and the calendar.
         // The PM schedule is a view of the one calendar on "งานของฉัน" (the PM work orders list links to it).
-        ['group' => 'pm', 'tab' => 'pm.plans', 'title' => 'nav.pm_equipment', 'route' => 'maintenance.equipment.index', 'icon' => 'hard-drive', 'permission' => ['pm-plans.create', 'pm-plans.update'], 'module' => ['maintenance', 'asset'], 'staff' => true],
         ['group' => 'pm', 'tab' => 'pm.visits', 'title' => 'nav.pm_visits', 'route' => 'maintenance.visits.index', 'icon' => 'clipboard-list', 'pinned' => true, 'permission' => ['pm-visits.create', 'pm-visits.review', 'pm-visits.approve'], 'module' => 'maintenance', 'staff' => true],
+        ['group' => 'pm', 'tab' => 'pm.visits', 'title' => 'nav.pm_equipment', 'route' => 'maintenance.equipment.index', 'icon' => 'hard-drive', 'permission' => ['pm-plans.create', 'pm-plans.update'], 'module' => ['maintenance', 'asset'], 'staff' => true],
         ['group' => 'pm', 'tab' => 'pm.overview', 'title' => 'nav.pm_reports', 'route' => 'maintenance.reports.index', 'icon' => 'bar-chart-3', 'pinned' => true, 'permission' => 'pm-reports.view', 'module' => 'maintenance', 'staff' => true],
         ['group' => 'pm', 'tab' => 'pm.settings', 'title' => 'nav.pm_checklists', 'route' => 'maintenance.checklists.index', 'icon' => 'list-checks', 'permission' => 'pm-checklists.manage', 'module' => 'maintenance', 'staff' => true],
         ['group' => 'pm', 'tab' => 'pm.settings', 'title' => 'nav.pm_instruments', 'route' => 'maintenance.instruments.index', 'icon' => 'gauge', 'permission' => 'pm-settings.manage', 'module' => 'maintenance', 'staff' => true],
@@ -100,6 +101,7 @@ return [
         ['group' => 'settings', 'tab' => 'settings.users', 'title' => 'nav.roles', 'route' => 'identity.roles.index', 'icon' => 'shield-check', 'permission' => 'roles.manage'],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.company', 'route' => 'tenancy.company.edit', 'icon' => 'building', 'permission' => 'company.view', 'company' => true],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.branches', 'route' => 'tenancy.branches.index', 'icon' => 'map-pin', 'permission' => 'branches.view', 'company' => true],
+        ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.departments', 'route' => 'tenancy.departments.index', 'icon' => 'users', 'permission' => 'company.manage', 'company' => true],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.holidays', 'route' => 'service.holidays.index', 'icon' => 'calendar-days', 'permission' => 'holidays.view', 'module' => 'service'],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.company_shares', 'route' => 'platform.company-shares.index', 'icon' => 'share-2', 'permission' => 'company.manage', 'company' => true],
         ['group' => 'settings', 'tab' => 'settings.service', 'title' => 'nav.repair_presets', 'route' => 'service.presets.edit', 'icon' => 'list-checks', 'permission' => 'company.manage', 'module' => 'service', 'company' => true],

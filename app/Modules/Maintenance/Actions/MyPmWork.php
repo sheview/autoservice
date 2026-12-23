@@ -9,7 +9,7 @@ use App\Modules\Maintenance\Models\PmVisitItem;
 use Carbon\CarbonImmutable;
 
 /**
- * The PM work orders a technician is given and has still to do (scheduled, in progress, sent back),
+ * The PM work orders a technician (or their department, until someone starts them) is given and has still to do (scheduled, in progress, sent back),
  * each on its day (the appointment, else the due date), with how many pieces of equipment are done.
  * For "my work" (Service) and the field pages.
  */
@@ -25,7 +25,7 @@ class MyPmWork
     {
         $today = CarbonImmutable::now(config('app.timezone'))->toDateString();
         $visits = PmVisit::query()
-            ->where('assignee_id', $user->id)
+            ->where(fn ($q) => SearchPmVisits::assignedTo($q, $user))
             ->whereIn('status', [PmVisit::STATUS_SCHEDULED, ...PmVisit::WORKING_STATUSES])
             ->withCount(['items', 'items as done_count' => fn ($q) => $q->where('result', '!=', PmVisitItem::RESULT_PENDING)])
             ->orderByRaw('coalesce(scheduled_on, due_on)')

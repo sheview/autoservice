@@ -90,7 +90,7 @@ class SavePmPlan
         if ($plan->assignee_id !== $oldAssignee) {
             $plan->visits()
                 ->where('status', PmVisit::STATUS_SCHEDULED)
-                ->where(fn ($q) => $q->whereNull('assignee_id')->when($oldAssignee, fn ($q, $id) => $q->orWhere('assignee_id', $id)))
+                ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('assignee_id')->whereNull('assignee_department_id'))->when($oldAssignee, fn ($q, $id) => $q->orWhere('assignee_id', $id)))
                 ->update(['assignee_id' => $plan->assignee_id, 'reminded_at' => null]);
         }
         // Switched back on: rounds that came near meanwhile get their work orders now.

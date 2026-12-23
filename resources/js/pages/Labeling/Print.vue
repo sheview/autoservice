@@ -14,6 +14,7 @@ interface Label {
     property_no: string | null;
     brand: string | null;
     model: string | null;
+    ip_address: string | null; // detailed labels only
     customer: string | null;
     province: string | null;
     // Detailed labels: the contract covering the device (null = none, or a small label).
@@ -95,6 +96,14 @@ const gridStyle = computed(() =>
 // Bigger labels get bigger text; the QR is as tall as the label allows.
 const textScale = computed(() => Math.max(0.75, Math.min(1.25, current.value.height / 30)));
 
+// The serial number of a detailed label must be readable in full: a long one gets smaller text
+// (the line is about 150pt wide, a bold character about 0.65em), and wraps if it still does not fit.
+const serialStyle = (serial: string | null) => ({
+    fontSize: `${Math.max(5, Math.min(8, 150 / ((serial ?? '-').length * 0.65 + 2.8))).toFixed(1)}pt`,
+});
+
+const unitStyle = (unit: string | null) => ({ fontSize: `${(unit ?? '').length > 70 ? 6 : 7}pt` });
+
 // A detailed label without the company's logo, phone and e-mail misses its header.
 const companyIncomplete = computed(
     () => current.value.detailed && !(props.company?.logo_url && props.company.service_phone && props.company.service_email),
@@ -174,16 +183,24 @@ const companyIncomplete = computed(
                                     <span v-if="label.brand" class="mr-[3mm]">{{ t('labels.brand') }} : {{ label.brand }}</span>
                                     <span v-if="label.model">{{ t('labels.model') }} : {{ label.model }}</span>
                                 </div>
-                                <div class="truncate text-[9pt] font-bold">{{ t('labels.serial') }} : {{ label.serial_number ?? '-' }}</div>
-                                <div v-if="label.property_no" class="truncate">{{ t('assets.property_no') }} : {{ label.property_no }}</div>
-                                <!-- A long unit name is shortened; the province is always shown in full. -->
-                                <div v-if="label.customer || label.province" class="flex gap-[3mm] whitespace-nowrap">
-                                    <span v-if="label.customer" class="min-w-0 truncate">{{ t('labels.unit') }} : {{ label.customer }}</span>
-                                    <span v-if="label.province" class="shrink-0">{{ t('labels.province') }} : {{ label.province }}</span>
+                                <div class="break-all font-bold" :style="serialStyle(label.serial_number)">
+                                    {{ t('labels.serial') }} : {{ label.serial_number ?? '-' }}
+                                </div>
+                                <!-- One line for both, so an IP address takes no height of its own; it wraps only when they do not fit. -->
+                                <div v-if="label.property_no || label.ip_address" class="flex flex-wrap gap-x-[3mm] text-[7pt]">
+                                    <span v-if="label.property_no" class="min-w-0 truncate"
+                                        >{{ t('assets.property_no') }} : {{ label.property_no }}</span
+                                    >
+                                    <span v-if="label.ip_address" class="break-all">{{ t('labels.ip_address') }} : {{ label.ip_address }}</span>
+                                </div>
+                                <!-- The unit name is always shown in full: smaller text, on more lines when it is long. -->
+                                <div v-if="label.customer || label.province" :style="unitStyle(label.customer)">
+                                    <span v-if="label.customer" class="mr-[3mm]">{{ t('labels.unit') }} : {{ label.customer }}</span>
+                                    <span v-if="label.province" class="whitespace-nowrap">{{ t('labels.province') }} : {{ label.province }}</span>
                                 </div>
                             </div>
                             <div class="flex shrink-0 flex-col items-center justify-end">
-                                <div class="qr aspect-square h-full max-h-[22mm] min-h-0" v-html="label.qr" />
+                                <div class="qr aspect-square h-full max-h-[17mm] min-h-0" v-html="label.qr" />
                                 <div class="font-mono text-[5.5pt]">{{ label.asset_code }}</div>
                             </div>
                         </div>

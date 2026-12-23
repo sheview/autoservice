@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Modules\Asset\Actions\AssetDetails;
 use App\Modules\Asset\Actions\AssetSummaries;
 use App\Modules\Asset\Actions\CategoryNames;
+use App\Modules\Asset\Actions\MatchingAssetUlids;
 use App\Modules\Asset\Actions\PaginateAssets;
 use App\Modules\Asset\Actions\SearchAssets;
+use App\Modules\Contract\Actions\ContractDetails;
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Contract\Actions\ProjectsWithAssets;
 use App\Modules\Identity\Models\User;
 use App\Modules\Labeling\Actions\BuildLabels;
 use App\Modules\Labeling\Actions\LastLabelPrints;
@@ -45,9 +48,10 @@ class LabelController extends Controller
     ) {}
 
     /**
-     * Assets to choose from: the asset list's search, filters and sort, plus "printed" (yes/no).
+     * Assets to choose from: the asset list's search, filters and sort, plus "printed" (yes/no)
+     * and the project (contract) whose assets to list.
      */
-    public function index(Request $request, PaginateAssets $paginateAssets, LastLabelPrints $lastPrints, CategoryNames $categoryNames): Response
+    public function index(Request $request, PaginateAssets $paginateAssets, LastLabelPrints $lastPrints, CategoryNames $categoryNames, MatchingAssetUlids $matchingUlids): Response
     {
         Gate::authorize(self::PERMISSION);
 
@@ -57,10 +61,28 @@ class LabelController extends Controller
         ];
         $printed = $filters['printed'] ? $lastPrints->printedAssetIds() : [];
 
+        // A project the user may not see, or of another customer than the one chosen, is no filter.
+        $projects = $this->modules->enabled('contract') ? app(ProjectsWithAssets::class)->handle($user) : [];
+        $project = collect($projects)->firstWhere('id', $request->integer('contract_id'));
+        if ($project && $filters['customer_id'] && $filters['customer_id'] !== $project['customer_id']) {
+            $project = null;
+        }
+        $filters['contract_id'] = $project['id'] ?? null;
+
+        $onlyIds = $filters['printed'] === 'yes' ? $printed : null;
+        if ($project) {
+            $projectIds = app(ContractDetails::class)->handle([$project['id']])[$project['id']]['asset_ids'];
+            $onlyIds = match ($filters['printed']) {
+                'yes' => array_values(array_intersect($projectIds, $printed)),
+                'no' => array_values(array_diff($projectIds, $printed)),
+                default => $projectIds,
+            };
+        }
+
         $assets = $paginateAssets->handle(
             $user,
             $filters,
-            onlyIds: $filters['printed'] === 'yes' ? $printed : null,
+            onlyIds: $onlyIds,
             exceptIds: $filters['printed'] === 'no' ? $printed : [],
         );
         $last = $lastPrints->handle(collect($assets->items())->pluck('id')->all());
@@ -74,6 +96,9 @@ class LabelController extends Controller
             ]),
             'filters' => $filters,
             'customers' => $this->customers(),
+            'projects' => $projects,
+            // Every asset of the chosen project that matches the filters, to select them all at once.
+            'projectAssets' => $project ? $matchingUlids->handle($user, $filters, $onlyIds) : [],
             'categories' => collect($categoryNames->handle())->map(fn (string $name, int $id) => ['id' => $id, 'name' => $name])->values(),
             'templates' => LabelTemplates::all(),
             'maxLabels' => self::MAX_LABELS,

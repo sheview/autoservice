@@ -9,7 +9,7 @@ import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
 import { Head, usePage } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, Printer } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, Plus, Printer } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 interface AssetRow {
@@ -27,6 +27,7 @@ interface AssetRow {
 interface Filters {
     search: string;
     customer_id: number | null;
+    contract_id: number | null;
     category_id: number | null;
     printed: string | null;
     sort: string;
@@ -38,6 +39,9 @@ const props = defineProps<{
     assets: Paginated<AssetRow>;
     filters: Filters;
     customers: { id: number; code: string; name: string }[];
+    projects: { id: number; customer_id: number; label: string }[];
+    // Every asset of the chosen project that matches the filters (all pages).
+    projectAssets: string[];
     categories: { id: number; name: string }[];
     templates: { key: string }[];
     maxLabels: number;
@@ -52,11 +56,18 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: t('labels.title'), href: route('
 const filters = useListFilters('labeling.labels.index', {
     search: props.filters.search,
     customer_id: props.filters.customer_id,
+    contract_id: props.filters.contract_id,
     category_id: props.filters.category_id,
     printed: props.filters.printed,
     sort: props.filters.sort,
     direction: props.filters.direction,
 } as Filters);
+
+// The projects of the chosen customer (all of them while none is chosen).
+const customerProjects = computed(() => props.projects.filter((p) => filters.customer_id === null || p.customer_id === filters.customer_id));
+const customerChanged = () => {
+    if (!customerProjects.value.some((p) => p.id === filters.contract_id)) filters.contract_id = null;
+};
 
 const sortBy = (column: string) => {
     filters.direction = filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
@@ -78,6 +89,11 @@ const togglePage = () => {
         : [...new Set([...selected.value, ...pageUlids.value])];
 };
 
+const projectAdded = computed(() => props.projectAssets.every((u) => selected.value.includes(u)));
+const addProject = () => {
+    selected.value = [...new Set([...selected.value, ...props.projectAssets])];
+};
+
 const printUrl = computed(() => route('labeling.labels.print', { assets: selected.value.join(','), template: template.value }));
 
 const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
@@ -96,10 +112,30 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
 
             <div class="flex flex-wrap gap-3">
                 <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('labels.search_placeholder')" />
-                <select v-if="customers.length" v-model="filters.customer_id" :class="selectClass" :aria-label="t('labels.customer')">
+                <select
+                    v-if="customers.length"
+                    v-model="filters.customer_id"
+                    :class="[selectClass, 'max-w-xs']"
+                    :aria-label="t('labels.customer')"
+                    @change="customerChanged"
+                >
                     <option :value="null">{{ t('labels.all_customers') }}</option>
                     <option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option>
                 </select>
+                <select v-if="projects.length" v-model="filters.contract_id" :class="[selectClass, 'max-w-xs']" :aria-label="t('labels.project')">
+                    <option :value="null">{{ t('labels.all_projects') }}</option>
+                    <option v-for="project in customerProjects" :key="project.id" :value="project.id">{{ project.label }}</option>
+                </select>
+                <Button
+                    v-if="filters.contract_id && projectAssets.length"
+                    type="button"
+                    variant="outline"
+                    :disabled="projectAdded"
+                    @click="addProject"
+                >
+                    <Plus class="h-4 w-4" />
+                    {{ projectAdded ? t('labels.project_added') : t('labels.add_project', { count: projectAssets.length }) }}
+                </Button>
                 <select v-model="filters.category_id" :class="selectClass" :aria-label="t('labels.category')">
                     <option :value="null">{{ t('labels.all_categories') }}</option>
                     <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>

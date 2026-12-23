@@ -26,7 +26,7 @@ class CreatePmWorkOrder
      * would get; with remember_templates the assets keep it for later work orders.
      *
      * @param  array{customer_id: int, contract_id?: int|null, title: string, due_on: string, scheduled_on?: string|null,
-     *     assignee_id?: int|null, asset_ids?: list<int>, templates?: array<int, string|null>, remember_templates?: bool, draft?: bool}  $data  validated
+     *     assignee_id?: int|null, assignee_department_id?: int|null, asset_ids?: list<int>, templates?: array<int, string|null>, remember_templates?: bool, draft?: bool}  $data  validated
      */
     public function handle(array $data, User $actor): PmVisit
     {
@@ -39,6 +39,8 @@ class CreatePmWorkOrder
                 'due_on' => $data['due_on'],
                 'scheduled_on' => $data['scheduled_on'] ?? null,
                 'assignee_id' => $data['assignee_id'] ?? null,
+                // A person, or else a department: everyone in it sees the work order, whoever starts it does it.
+                'assignee_department_id' => empty($data['assignee_id']) ? ($data['assignee_department_id'] ?? null) : null,
                 'created_by' => $actor->id,
                 'status' => ! empty($data['draft']) ? PmVisit::STATUS_DRAFT : PmVisit::STATUS_SCHEDULED,
             ]);

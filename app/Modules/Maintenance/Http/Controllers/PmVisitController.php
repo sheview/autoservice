@@ -7,6 +7,7 @@ use App\Modules\Asset\Actions\AssetDetails;
 use App\Modules\Asset\Actions\AssetSummaries;
 use App\Modules\Contract\Actions\ContractDetails;
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
@@ -54,6 +55,7 @@ class PmVisitController extends Controller
         private ListCustomers $listCustomers,
         private UserNames $userNames,
         private UsersWithPermission $usersWithPermission,
+        private DepartmentsWithPermission $departments,
         private Modules $modules,
     ) {}
 
@@ -66,13 +68,14 @@ class PmVisitController extends Controller
         $visits = $search->handle($request->user(), $filters)->paginate(20)->withQueryString();
         $customers = collect($this->listCustomers->handle(withTrashed: true))->pluck('name', 'id');
         $assignees = $this->userNames->handle($visits->pluck('assignee_id')->all());
+        $departments = $this->departments->names($visits->pluck('assignee_department_id')->all());
 
         return Inertia::render('Maintenance/Visits/Index', [
             'visits' => $visits->through(fn (PmVisit $visit) => [
                 ...$visit->only(['ulid', 'visit_no', 'round', 'status', 'items_count', 'checked_count', 'issue_count']),
                 'plan' => $visit->displayTitle(),
                 'customer' => $customers[$visit->customer_id] ?? null,
-                'assignee' => $assignees[$visit->assignee_id] ?? null,
+                'assignee' => $assignees[$visit->assignee_id] ?? $this->departmentLabel($visit, $departments),
                 'due_on' => $visit->due_on->toDateString(),
                 'scheduled_on' => $visit->scheduled_on?->toDateString(),
                 'overdue' => $visit->isOverdue(),
@@ -125,7 +128,7 @@ class PmVisitController extends Controller
 
         return Inertia::render('Maintenance/Visits/Show', [
             'visit' => [
-                ...$visit->only(['ulid', 'visit_no', 'round', 'status', 'assignee_id', 'revision_count', 'current_version', 'published_version']),
+                ...$visit->only(['ulid', 'visit_no', 'round', 'status', 'assignee_id', 'assignee_department_id', 'revision_count', 'current_version', 'published_version']),
                 'summary' => $hideWork && $visit->status !== PmVisit::STATUS_CANCELLED ? null : $visit->summary,
                 'revision_note' => $hideWork ? null : $visit->revision_note,
                 'title' => $visit->displayTitle(),
@@ -150,7 +153,7 @@ class PmVisitController extends Controller
                 'contract' => $contract ? [...collect($contract)->only(['id', 'contract_no', 'title'])->all(), 'can_view' => $user->can('contracts.view')] : null,
                 // Before the round starts: how many assets it will cover.
                 'contract_assets_count' => $contract ? count($contract['asset_ids']) : 0,
-                'assignee' => $names[$visit->assignee_id] ?? null,
+                'assignee' => $names[$visit->assignee_id] ?? $this->departmentLabel($visit, $this->departments->names([$visit->assignee_department_id])),
                 'period_starts_on' => $visit->period_starts_on?->toDateString(),
                 'due_on' => $visit->due_on->toDateString(),
                 'scheduled_on' => $visit->scheduled_on?->toDateString(),
@@ -202,6 +205,7 @@ class PmVisitController extends Controller
                     'limit' => 20,
                 ])
                 : [],
+            'assigneeDepartments' => $canUpdate && $visit->isOpen() ? $this->departments->handle(PmPlanRequest::ASSIGNABLE_PERMISSION) : [],
             'assignees' => $canUpdate && $visit->isOpen() ? $this->assignees() : null,
             'priorities' => Ticket::PRIORITIES,
             'moves' => array_values(array_diff($moves, ['start', 'cancel'])),
@@ -261,6 +265,7 @@ class PmVisitController extends Controller
                     $fail(__('validation.exists', ['attribute' => __('maintenance.fields.assignee_id')]));
                 }
             }],
+            'assignee_department_id' => ['nullable', 'integer', $this->departments->rule(PmPlanRequest::ASSIGNABLE_PERMISSION)],
         ], [], __('maintenance.fields'));
 
         $updateVisit->handle($visit, $data);
@@ -428,6 +433,17 @@ class PmVisitController extends Controller
         $response = back()->with('success', __('maintenance.visits.bulk_moved', ['count' => $moved, 'action' => __('maintenance.visits.moved.'.$data['action'])]));
 
         return $skipped === [] ? $response : $response->withErrors(['visits' => __('maintenance.visits.bulk_skipped', ['list' => implode(' · ', $skipped)])]);
+    }
+
+    /**
+     * Who has it while no one has started it: "everyone in department X".
+     *
+     * @param  array<int, string>  $departments  id => name
+     */
+    private function departmentLabel(PmVisit $visit, array $departments): ?string
+    {
+        return $visit->assignee_id === null && $visit->assignee_department_id !== null
+            ? __('service.tickets.assigned_department', ['department' => $departments[$visit->assignee_department_id] ?? '']) : null;
     }
 
     /**

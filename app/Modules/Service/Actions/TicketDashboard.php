@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Actions;
 
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Models\User;
@@ -56,6 +57,7 @@ class TicketDashboard
         $customers = $this->modules->enabled('contract') ? collect($this->customers->handle(withTrashed: true))->pluck('name', 'id') : collect();
         $names = $this->userNames->handle($recent->pluck('assignee_id')->all());
         $roles = $this->roles->labels($recent->pluck('assignee_role')->all());
+        $departments = app(DepartmentsWithPermission::class)->names($recent->pluck('assignee_department_id')->all());
 
         return [
             'open' => $count([]),
@@ -67,7 +69,8 @@ class TicketDashboard
             'recent' => $recent->map(fn (Ticket $ticket) => [
                 ...$ticket->only(['ulid', 'ticket_no', 'title', 'status', 'priority']),
                 'customer' => $customers[$ticket->customer_id] ?? null,
-                'assignee' => $ticket->assignee_id !== null ? ($names[$ticket->assignee_id] ?? null) : ($roles[$ticket->assignee_role] ?? null),
+                'assignee' => $ticket->assignee_id !== null ? ($names[$ticket->assignee_id] ?? null)
+                    : ($departments[$ticket->assignee_department_id] ?? $roles[$ticket->assignee_role] ?? null),
                 'sla' => TicketSlaState::of($ticket),
                 'resolve_due_at' => $ticket->resolve_due_at?->toIso8601String(),
                 'created_at' => $ticket->created_at->toIso8601String(),

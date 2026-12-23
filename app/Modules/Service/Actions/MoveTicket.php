@@ -80,9 +80,11 @@ class MoveTicket
             }
 
             $ticket->status = TicketWorkflow::ACTIONS[$action]['to'];
-            // A job given to a role is taken by whoever of it starts the work.
-            if ($action === 'start' && $ticket->assignee_id === null && $ticket->assignee_role !== null
-                && in_array($ticket->assignee_role, app(RolesWithPermission::class)->of($actor), true)) {
+            // A job given to a department or a role is taken by whoever of it starts the work. It stays
+            // the department's: the others in it can still see it.
+            if ($action === 'start' && $ticket->assignee_id === null
+                && (($ticket->assignee_department_id !== null && $ticket->assignee_department_id === $actor->department_id)
+                    || ($ticket->assignee_role !== null && in_array($ticket->assignee_role, app(RolesWithPermission::class)->of($actor), true)))) {
                 $ticket->assignee_id = $actor->id;
                 $ticket->assignee_role = null;
             }

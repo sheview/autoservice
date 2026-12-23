@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssigneeSelect from '@/components/AssigneeSelect.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ const props = defineProps<{
     // every form that may be picked by hand instead
     templateOptions: { code: string; name: string }[];
     assignees: { id: number; name: string }[];
+    assigneeDepartments: { id: number; name: string; people: number }[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -44,6 +46,7 @@ const form = useForm({
     due_on: '',
     scheduled_on: '',
     assignee_id: null as number | null,
+    assignee_department_id: null as number | null,
     asset_ids: [] as number[],
     // a form picked by hand, by asset id ('' = the one the system picks)
     templates: {} as Record<number, string>,
@@ -150,11 +153,16 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </div>
                 <div class="grid content-start gap-2">
                     <Label for="assignee_id">{{ t('pm_visits.assignee') }}</Label>
-                    <select id="assignee_id" v-model="form.assignee_id" :class="selectClass">
-                        <option :value="null">{{ t('pm_visits.unassigned') }}</option>
-                        <option v-for="user in assignees" :key="user.id" :value="user.id">{{ user.name }}</option>
-                    </select>
-                    <InputError :message="form.errors.assignee_id" />
+                    <AssigneeSelect
+                        id="assignee_id"
+                        v-model:user="form.assignee_id"
+                        v-model:department="form.assignee_department_id"
+                        :people="assignees"
+                        :departments="assigneeDepartments"
+                        :empty="t('pm_visits.unassigned')"
+                        :class="selectClass"
+                    />
+                    <InputError :message="form.errors.assignee_id || form.errors.assignee_department_id" />
                 </div>
             </div>
 

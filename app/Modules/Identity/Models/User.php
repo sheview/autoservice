@@ -7,6 +7,7 @@ use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Tenancy\Concerns\BelongsToTenant;
 use App\Modules\Tenancy\Models\Branch;
+use App\Modules\Tenancy\Models\Department;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -35,6 +36,7 @@ class User extends Authenticatable
         'email',
         'password',
         'branch_id',
+        'department_id',
         'customer_id',
         'employee_code',
         'position',
@@ -60,6 +62,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'service_lines' => 'array',
             'is_active' => 'boolean',
+            'department_id' => 'integer',
             'login_user_id' => 'integer',
         ];
     }
@@ -95,10 +98,15 @@ class User extends Authenticatable
         return $this->belongsTo(Branch::class);
     }
 
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'email', 'branch_id', 'customer_id', 'login_user_id', 'employee_code', 'position', 'phone', 'service_lines', 'is_active'])
+            ->logOnly(['name', 'email', 'branch_id', 'department_id', 'customer_id', 'login_user_id', 'employee_code', 'position', 'phone', 'service_lines', 'is_active'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }

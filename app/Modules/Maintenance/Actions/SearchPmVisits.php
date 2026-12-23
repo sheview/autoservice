@@ -66,7 +66,7 @@ class SearchPmVisits
             ->when($status === 'overdue', fn (Builder $q) => $q->whereIn('status', PmVisit::OPEN_STATUSES)->where('due_on', '<', $today))
             ->when(in_array($status, PmVisit::STATUSES, true), fn (Builder $q) => $q->where('status', $status))
             ->when($filters['customer_id'] ?? null, fn (Builder $q, $id) => $q->where('customer_id', $id))
-            ->when($assignee === 'me', fn (Builder $q) => $q->where('assignee_id', $user->id))
+            ->when($assignee === 'me', fn (Builder $q) => $q->where(fn ($q) => self::assignedTo($q, $user)))
             ->when($assignee === 'none', fn (Builder $q) => $q->whereNull('assignee_id'))
             ->when(ctype_digit($assignee), fn (Builder $q) => $q->where('assignee_id', (int) $assignee))
             ->when($filters['month'] ?? null, fn (Builder $q, $month) => $q->whereBetween('due_on', [
@@ -79,7 +79,8 @@ class SearchPmVisits
     /**
      * The rounds the user may see with pm-visits.view (DataScope): rounds have no branch (a
      * contract's assets may be in many branches), so scope branch reaches every round; customer =
-     * rounds of the account's customer; own = rounds the user is the technician of.
+     * rounds of the account's customer; own = rounds the user is the technician of
+     * or made by hand, and those given to their department (also once someone there has started them).
      *
      * @param  Builder<PmVisit>  $query
      * @return Builder<PmVisit>
@@ -87,6 +88,19 @@ class SearchPmVisits
     public static function visibleTo(Builder $query, User $user, string $permission = 'pm-visits.view'): Builder
     {
         return DataScope::constrain($query, $user, $permission, branch: null,
-            own: fn (Builder $q) => $q->where('assignee_id', $user->id), project: 'contract_id');
+            own: fn (Builder $q) => $q->where('assignee_id', $user->id)->orWhere('created_by', $user->id)
+                ->when($user->department_id, fn ($q, $id) => $q->orWhere('assignee_department_id', $id)), project: 'contract_id');
+    }
+
+    /**
+     * Rounds the user is the technician of, or given to their department and to no one yet.
+     *
+     * @param  Builder<PmVisit>  $query
+     * @return Builder<PmVisit>
+     */
+    public static function assignedTo(Builder $query, User $user): Builder
+    {
+        return $query->where('assignee_id', $user->id)
+            ->when($user->department_id, fn ($q, $id) => $q->orWhere(fn ($q) => $q->whereNull('assignee_id')->where('assignee_department_id', $id)));
     }
 }

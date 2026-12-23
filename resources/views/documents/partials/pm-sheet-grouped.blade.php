@@ -70,7 +70,7 @@
                 <tr>
                     <th>{{ __('document.pm_sheet.result') }}</th>
                     @foreach ($chunk as $item)
-                        <td class="center result-{{ $item['result'] }}">{{ __('ui.pm_visits.results.'.$item['result']) }}</td>
+                        <td class="center result-{{ $item['result'] }}">{{ $item['result'] === 'pending' ? '' : __('ui.pm_visits.results.'.$item['result']) }}</td>
                     @endforeach
                     @for ($blank = count($chunk); $blank < $perTable; $blank++)
                         <td class="blank"></td>
@@ -111,7 +111,7 @@
                         @php([$text, $style] = $cell($answers, $column))
                         <td class="center" style="{{ $style }}">{{ $text }}</td>
                     @endforeach
-                    <td class="result-{{ $item['result'] }}">{{ __('ui.pm_visits.results.'.$item['result']) }}</td>
+                    <td class="result-{{ $item['result'] }}">{{ $item['result'] === 'pending' ? '' : __('ui.pm_visits.results.'.$item['result']) }}</td>
                     <td class="pre">{{ $note($item) }}</td>
                 </tr>
             @endforeach

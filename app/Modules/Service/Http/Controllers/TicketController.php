@@ -18,6 +18,7 @@ use App\Modules\Contract\Actions\ListSites;
 use App\Modules\Document\Actions\AddAttachments;
 use App\Modules\Document\Support\Attachments;
 use App\Modules\Identity\Actions\ContactPeople;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
@@ -47,6 +48,7 @@ use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Models\TicketFieldLink;
 use App\Modules\Service\Models\TicketRemovedPart;
+use App\Modules\Service\Support\SlaCalendar;
 use App\Modules\Service\Support\TicketSlaState;
 use App\Modules\Service\Support\TicketWorkflow;
 use App\Modules\Service\Support\TitlePriority;
@@ -79,6 +81,7 @@ class TicketController extends Controller
         $customerNames = collect($this->customers(withTrashed: true))->pluck('name', 'id');
         $assigneeNames = $this->userNames->handle($tickets->pluck('assignee_id')->all());
         $roleLabels = app(RolesWithPermission::class)->labels($tickets->pluck('assignee_role')->all());
+        $departmentNames = app(DepartmentsWithPermission::class)->names($tickets->pluck('assignee_department_id')->all());
         // Running ones whose issue/loan requests are all done: "ready to close".
         $ready = app(TicketCheckoutState::class)->ready($tickets->getCollection()
             ->filter(fn (Ticket $ticket) => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true))
@@ -88,7 +91,7 @@ class TicketController extends Controller
             'tickets' => $tickets->through(fn (Ticket $ticket) => [
                 ...$ticket->only(['ulid', 'ticket_no', 'title', 'status', 'priority']),
                 'customer' => $customerNames[$ticket->customer_id] ?? null,
-                'assignee' => $this->assigneeLabel($ticket, $assigneeNames, $roleLabels),
+                'assignee' => $this->assigneeLabel($ticket, $assigneeNames, $roleLabels, $departmentNames),
                 'out_of_contract' => $ticket->contract_id === null,
                 'resolve_due_at' => $ticket->resolve_due_at?->toIso8601String(),
                 'sla' => TicketSlaState::of($ticket),
@@ -157,9 +160,22 @@ class TicketController extends Controller
             'contracts' => fn () => $this->modules->enabled('contract') && $user->customer_id === null
                 ? $coveringContracts->handle($customerId, $assetId)
                 : [],
+            // The customer's running projects when a device is picked: it may be in none of them, which is
+            // no reason to add another project.
+            'customerContracts' => fn () => $this->modules->enabled('contract') && $user->customer_id === null && $customerId && $assetId
+                ? array_map(fn (array $c) => $c['contract_no'].' — '.$c['title'], $coveringContracts->handle($customerId))
+                : [],
+            // Adding what is missing on the spot: the same permissions as on their own pages.
+            'can' => [
+                'createCustomer' => $this->modules->enabled('contract') && $user->customer_id === null && $user->can('customers.create'),
+                'createContract' => $this->modules->enabled('contract') && $user->customer_id === null && $user->can('contracts.create'),
+            ],
+            'serviceWindows' => [...array_keys(SlaCalendar::WINDOWS), '24x7'],
             'assignees' => $user->can('tickets.assign')
                 ? $usersWithPermission->handle(self::ASSIGNABLE_PERMISSION)->map(fn (User $u) => $u->only(['id', 'name']))->values()
                 : [],
+            // Or a department: everyone in it sees the job; whoever starts it takes it.
+            'assigneeDepartments' => $user->can('tickets.assign') ? app(DepartmentsWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION) : [],
             // Or a role: everyone with it sees the job in their work; whoever starts it takes it.
             'assigneeRoles' => $user->can('tickets.assign') ? app(RolesWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION) : [],
             // Who may be reporting: the customer's accounts, or the tenant's own staff without a customer.
@@ -249,7 +265,9 @@ class TicketController extends Controller
                 'branch' => $ticket->branch?->name,
                 'assignee_id' => $ticket->assignee_id,
                 'assignee_role' => $ticket->assignee_role,
-                'assignee' => $this->assigneeLabel($ticket, $names, app(RolesWithPermission::class)->labels([$ticket->assignee_role])),
+                'assignee_department_id' => $ticket->assignee_department_id,
+                'assignee' => $this->assigneeLabel($ticket, $names, app(RolesWithPermission::class)->labels([$ticket->assignee_role]),
+                    app(DepartmentsWithPermission::class)->names([$ticket->assignee_department_id])),
                 'reporter' => $names[$ticket->reported_by] ?? null,
                 'sla' => TicketSlaState::of($ticket),
                 // For a datetime-local input, in the app's time zone.
@@ -323,6 +341,9 @@ class TicketController extends Controller
             'assignees' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
                 ? $usersWithPermission->handle(self::ASSIGNABLE_PERMISSION)->map(fn (User $u) => $u->only(['id', 'name']))->values()
                 : null,
+            'assigneeDepartments' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
+                ? app(DepartmentsWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION)
+                : [],
             'assigneeRoles' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
                 ? app(RolesWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION)
                 : [],
@@ -440,15 +461,20 @@ class TicketController extends Controller
     }
 
     /**
-     * Who has the job: the person, or "everyone with role X" until one of them takes it.
+     * Who has the job: the person, or "everyone in department / with role X" until one of them takes it.
      *
      * @param  array<int, string>  $names  user id => name
      * @param  array<string, string>  $roleLabels  role name => label
+     * @param  array<int, string>  $departments  department id => name
      */
-    private function assigneeLabel(Ticket $ticket, array $names, array $roleLabels): ?string
+    private function assigneeLabel(Ticket $ticket, array $names, array $roleLabels, array $departments): ?string
     {
         if ($ticket->assignee_id !== null) {
             return $names[$ticket->assignee_id] ?? null;
+        }
+
+        if ($ticket->assignee_department_id !== null) {
+            return __('service.tickets.assigned_department', ['department' => $departments[$ticket->assignee_department_id] ?? '']);
         }
 
         return $ticket->assignee_role !== null

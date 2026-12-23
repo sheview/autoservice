@@ -200,3 +200,22 @@ it('does not pick a contract of another tenant for a work order', function () {
     $this->actingAs($this->helpdesk)->get("/pm-visits/create?contract_id={$theirs}")
         ->assertInertia(fn (Assert $page) => $page->where('contractId', null)->where('customerId', null)->where('assets', []));
 });
+
+it('shows a work order to the technician who made it for someone else, without letting them change it', function () {
+    grantTo('technician', ['pm-visits.create']);
+    $maker = userWithRole('technician');
+    $this->actingAs($maker)->post('/pm-visits', [
+        'customer_id' => $this->customer->id, 'title' => 'PM ให้ช่างอีกคน', 'due_on' => '2026-02-28',
+        'assignee_id' => $this->tech->id, 'asset_ids' => [$this->upsA->id],
+    ])->assertSessionHasNoErrors();
+    $visit = PmVisit::sole();
+
+    $this->actingAs($maker)->get("/pm-visits/{$visit->ulid}")->assertOk();
+    $this->actingAs($maker)->get('/pm-visits')->assertInertia(fn (Assert $page) => $page->where('visits.total', 1));
+    $this->actingAs($maker)->post("/pm-visits/{$visit->ulid}/start")->assertForbidden();
+
+    // someone who neither made it nor does it still cannot open it
+    $other = userWithRole('technician');
+    $this->actingAs($other)->get("/pm-visits/{$visit->ulid}")->assertForbidden();
+    $this->actingAs($other)->get('/pm-visits')->assertInertia(fn (Assert $page) => $page->where('visits.total', 0));
+});

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssigneeSelect from '@/components/AssigneeSelect.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PmAddEquipmentDialog from '@/components/pm/PmAddEquipmentDialog.vue';
@@ -33,6 +34,7 @@ interface VisitDetail {
     status: string;
     summary: string | null;
     assignee_id: number | null;
+    assignee_department_id: number | null;
     revision_note: string | null;
     revision_count: number;
     current_version: number;
@@ -74,6 +76,7 @@ const props = defineProps<{
     visit: VisitDetail;
     items: PmItem[];
     assignees: { id: number; name: string }[] | null;
+    assigneeDepartments: { id: number; name: string; people: number }[];
     priorities: string[];
     instruments: PmInstrumentOption[];
     templateOptions: PmTemplateOption[];
@@ -110,7 +113,11 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: props.visit.visit_no, href: route('maintenance.visits.show', props.visit.ulid) },
 ];
 
-const schedule = useForm({ scheduled_on: props.visit.scheduled_on, assignee_id: props.visit.assignee_id });
+const schedule = useForm({
+    scheduled_on: props.visit.scheduled_on,
+    assignee_id: props.visit.assignee_id,
+    assignee_department_id: props.visit.assignee_department_id,
+});
 const saveSchedule = () => schedule.put(route('maintenance.visits.update', props.visit.ulid), { preserveScroll: true });
 
 const start = () => router.post(route('maintenance.visits.start', props.visit.ulid), {}, { preserveScroll: true });
@@ -404,11 +411,16 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                     </div>
                     <div class="grid content-start gap-2">
                         <Label for="assignee_id">{{ t('pm_visits.assignee') }}</Label>
-                        <select id="assignee_id" v-model="schedule.assignee_id" :class="selectClass">
-                            <option :value="null">{{ t('pm_visits.unassigned') }}</option>
-                            <option v-for="user in assignees" :key="user.id" :value="user.id">{{ user.name }}</option>
-                        </select>
-                        <InputError :message="schedule.errors.assignee_id" />
+                        <AssigneeSelect
+                            id="assignee_id"
+                            v-model:user="schedule.assignee_id"
+                            v-model:department="schedule.assignee_department_id"
+                            :people="assignees"
+                            :departments="assigneeDepartments"
+                            :empty="t('pm_visits.unassigned')"
+                            :class="selectClass"
+                        />
+                        <InputError :message="schedule.errors.assignee_id || schedule.errors.assignee_department_id" />
                     </div>
                 </div>
                 <Button size="sm" variant="outline" :disabled="schedule.processing">{{ t('pm_visits.save_schedule') }}</Button>

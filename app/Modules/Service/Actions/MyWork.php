@@ -52,7 +52,7 @@ class MyWork
         $day = fn ($at) => $at?->timezone($tz)->toDateString();
         $time = fn ($at) => $at?->timezone($tz)->format('H:i');
 
-        // Theirs, and those given to one of their roles that no one has taken yet.
+        // Theirs, and those given to their department or one of their roles that no one has taken yet.
         $tickets = Ticket::query()
             ->where(fn ($q) => SearchTickets::assignedTo($q, $user, app(RolesWithPermission::class)->of($user)))
             ->where('status', '!=', Ticket::STATUS_CANCELLED)

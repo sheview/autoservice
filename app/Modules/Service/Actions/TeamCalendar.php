@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Actions;
 
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
@@ -65,6 +66,7 @@ class TeamCalendar
         $projected = app(PmProjectedRounds::class)->handle($user, $pmFilters);
         $customers = collect(app(ListCustomers::class)->handle(withTrashed: true))->pluck('name', 'id');
         $names = app(UserNames::class)->handle([...$visits->pluck('assignee_id')->all(), ...array_column($projected, 'assignee_id')]);
+        $departments = app(DepartmentsWithPermission::class)->names($visits->pluck('assignee_department_id')->all());
         $who = fn (?int $id) => $id ? ($names[$id] ?? null) : null;
 
         $events = $visits->map(fn (PmVisit $visit) => $this->item([
@@ -77,7 +79,7 @@ class TeamCalendar
             'status' => $visit->status,
             'open' => $visit->isOpen(),
             'overdue' => $visit->isOverdue(),
-            'notes' => implode(' · ', array_filter([$visit->plan?->title, $who($visit->assignee_id)])),
+            'notes' => implode(' · ', array_filter([$visit->plan?->title, $who($visit->assignee_id) ?? $departments[$visit->assignee_department_id] ?? null])),
             'href' => route('maintenance.visits.show', $visit),
         ]))->values()->all();
 

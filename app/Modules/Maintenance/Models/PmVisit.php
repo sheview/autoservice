@@ -74,7 +74,7 @@ class PmVisit extends Model implements HasMedia
 
     protected $fillable = [
         'pm_plan_id', 'contract_id', 'customer_id', 'visit_no', 'title', 'round', 'period_starts_on', 'due_on', 'scheduled_on',
-        'status', 'assignee_id', 'created_by', 'started_at', 'onsite_at', 'departed_at', 'completed_at', 'submitted_by', 'reviewed_at', 'reviewed_by',
+        'status', 'assignee_id', 'assignee_department_id', 'created_by', 'started_at', 'onsite_at', 'departed_at', 'completed_at', 'submitted_by', 'reviewed_at', 'reviewed_by',
         'approved_at', 'approved_by', 'published_at', 'published_by', 'closed_at', 'closed_by', 'cancelled_at', 'reminded_at',
         'summary', 'office_data', 'revision_note', 'revision_count', 'current_version', 'published_version',
         'locked_at', 'revision_of_id', 'tracking_token',
@@ -93,6 +93,7 @@ class PmVisit extends Model implements HasMedia
     {
         return [
             'round' => 'integer',
+            'assignee_department_id' => 'integer',
             'revision_count' => 'integer',
             'current_version' => 'integer',
             'published_version' => 'integer',

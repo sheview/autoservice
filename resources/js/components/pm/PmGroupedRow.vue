@@ -23,6 +23,7 @@ const props = defineProps<{
     working: boolean;
     reasons: string[];
     part?: boolean;
+    number?: number;
     highlighted?: boolean;
 }>();
 const emit = defineEmits<{ saved: [item: RowItem] }>();
@@ -125,6 +126,7 @@ const passFailIcon = { pass: Check, fail: X, na: Minus } as const;
     <tr :id="`pm-row-${row.id}`" class="border-t align-top transition-colors" :class="highlighted ? 'bg-amber-100 dark:bg-amber-900/40' : ''">
         <td class="sticky left-0 z-10 min-w-40 max-w-56 bg-background px-2 py-1.5" :class="highlighted ? 'bg-amber-100 dark:bg-amber-900/40' : ''">
             <div class="flex items-start gap-1">
+                <span v-if="number" class="w-6 shrink-0 text-right tabular-nums text-muted-foreground">{{ number }}.</span>
                 <CornerDownRight v-if="part" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <div class="min-w-0">
                     <div class="truncate font-medium">{{ row.asset.name }}</div>

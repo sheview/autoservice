@@ -4,6 +4,7 @@ namespace App\Modules\Maintenance\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Contract\Actions\ListCustomers;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
@@ -35,13 +36,14 @@ class PmCalendarController extends Controller
         // Rounds of the plans whose work orders the daily run has not made yet (staff only).
         $projected = $staff ? app(PmProjectedRounds::class)->handle($user, $filters) : [];
         $names = $userNames->handle([...$visits->pluck('assignee_id')->all(), ...array_column($projected, 'assignee_id')]);
+        $departments = app(DepartmentsWithPermission::class)->names($visits->pluck('assignee_department_id')->all());
 
         return Inertia::render('Maintenance/Visits/Calendar', [
             'visits' => $visits->map(fn (PmVisit $visit) => [
                 ...$visit->only(['ulid', 'visit_no', 'round', 'status', 'calendar_date']),
                 'plan' => $visit->plan?->title,
                 'customer' => $customers[$visit->customer_id] ?? null,
-                'assignee' => $names[$visit->assignee_id] ?? null,
+                'assignee' => $names[$visit->assignee_id] ?? $departments[$visit->assignee_department_id] ?? null,
                 'scheduled' => $visit->scheduled_on !== null,
                 'overdue' => $visit->isOverdue(),
             ])->values(),

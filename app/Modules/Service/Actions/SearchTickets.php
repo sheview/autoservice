@@ -97,7 +97,8 @@ class SearchTickets
     /**
      * The tickets the user reaches with tickets.view (DataScope): all; their branch, tickets
      * without a branch and those assigned to them; their customer; or their own (reported by
-     * them or assigned to them). Nothing without the permission.
+     * them or assigned to them); and in every scope of staff, those given to their department, also
+     * once someone there has taken them. Nothing without the permission.
      *
      * @param  Builder<Ticket>  $query
      * @return Builder<Ticket>
@@ -110,15 +111,17 @@ class SearchTickets
             branch: fn (Builder $q, ?int $branchId) => $q->where(fn ($q) => $q
                 ->whereNull('branch_id')
                 ->orWhere(fn ($q) => self::assignedTo($q, $user, $roles))
+                ->when($user->department_id, fn ($q, $id) => $q->orWhere('assignee_department_id', $id))
                 ->when($branchId, fn ($q, $id) => $q->orWhere('branch_id', $id))),
             customer: 'customer_id',
-            own: fn (Builder $q) => $q->where('reported_by', $user->id)->orWhere(fn ($q) => self::assignedTo($q, $user, $roles)),
+            own: fn (Builder $q) => $q->where('reported_by', $user->id)->orWhere(fn ($q) => self::assignedTo($q, $user, $roles))
+                ->when($user->department_id, fn ($q, $id) => $q->orWhere('assignee_department_id', $id)),
             project: 'contract_id',
         );
     }
 
     /**
-     * Tickets assigned to the user, or given to one of their roles and to no one yet.
+     * Tickets assigned to the user, or given to their department or one of their roles and to no one yet.
      *
      * @param  Builder<Ticket>  $query
      * @param  list<string>  $roles  the user's role names here
@@ -127,6 +130,7 @@ class SearchTickets
     public static function assignedTo(Builder $query, User $user, array $roles): Builder
     {
         return $query->where('assignee_id', $user->id)
+            ->when($user->department_id, fn (Builder $q, $id) => $q->orWhere(fn (Builder $q) => $q->whereNull('assignee_id')->where('assignee_department_id', $id)))
             ->when($roles !== [], fn (Builder $q) => $q->orWhere(fn (Builder $q) => $q->whereNull('assignee_id')->whereIn('assignee_role', $roles)));
     }
 }

@@ -9,9 +9,14 @@ use App\Modules\Contract\Http\Controllers\CustomerAttachmentController;
 use App\Modules\Contract\Http\Controllers\CustomerController;
 use App\Modules\Contract\Http\Controllers\CustomerImportController;
 use App\Modules\Contract\Http\Controllers\CustomerSiteController;
+use App\Modules\Contract\Http\Controllers\QuickAddController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'module:contract'])->name('contract.')->group(function () {
+    // Added from the form that opens a ticket, without leaving it.
+    Route::post('customers/quick', [QuickAddController::class, 'customer'])->name('quick.customer');
+    Route::post('contracts/quick', [QuickAddController::class, 'contract'])->name('quick.contract');
+
     // Before the resource, so "export" / "import" are not taken as a customer id.
     Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
     Route::get('customers/import', [CustomerImportController::class, 'create'])->name('customers.import');

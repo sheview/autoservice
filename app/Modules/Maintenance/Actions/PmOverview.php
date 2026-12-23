@@ -43,7 +43,7 @@ class PmOverview
             'overdue' => $this->visible($user)->whereIn('status', PmVisit::OPEN_STATUSES)->where('due_on', '<', $today)->count(),
             'due_this_month' => $this->visible($user)->whereIn('status', PmVisit::OPEN_STATUSES)
                 ->whereBetween('due_on', [today()->startOfMonth()->toDateString(), today()->endOfMonth()->toDateString()])->count(),
-            'mine' => $this->visible($user)->whereIn('status', PmVisit::OPEN_STATUSES)->where('assignee_id', $user->id)->count(),
+            'mine' => $this->visible($user)->whereIn('status', PmVisit::OPEN_STATUSES)->where(fn ($q) => SearchPmVisits::assignedTo($q, $user))->count(),
         ];
     }
 

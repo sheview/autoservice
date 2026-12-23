@@ -13,6 +13,7 @@ use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Tenancy\Models\Branch;
+use App\Modules\Tenancy\Models\Department;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,7 @@ class UserController extends Controller
         $filters = [
             'search' => $request->string('search')->trim()->value(),
             'branch_id' => $request->integer('branch_id') ?: null,
+            'department_id' => $request->integer('department_id') ?: null,
             'role' => $request->string('role')->value() ?: null,
             'status' => $request->string('status')->value() ?: null,
             'sort' => in_array($request->input('sort'), self::SORTABLE, true) ? $request->input('sort') : 'name',
@@ -47,12 +49,13 @@ class UserController extends Controller
         // Within the viewer's users.view: their branch (and users of none), or only themself.
         $users = DataScope::constrain(User::query(), $viewer, 'users.view', customer: null,
             own: fn ($q) => $q->whereKey($viewer->id))
-            ->with(['branch:id,name', 'roles:id,name,label'])
+            ->with(['branch:id,name', 'department:id,name', 'roles:id,name,label'])
             ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$filters['search']}%")
                 ->orWhere('email', 'like', "%{$filters['search']}%")
                 ->orWhere('employee_code', 'like', "%{$filters['search']}%")))
             ->when($filters['branch_id'], fn ($q, $id) => $q->where('branch_id', $id))
+            ->when($filters['department_id'], fn ($q, $id) => $q->where('department_id', $id))
             ->when($filters['role'], fn ($q, $role) => $q->role($role))
             ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
             ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false))
@@ -66,6 +69,7 @@ class UserController extends Controller
                 'employee_code' => $user->employee_code,
                 'position' => $user->position,
                 'branch' => $user->branch?->name,
+                'department' => $user->department?->name,
                 'customer' => $customerNames[$user->customer_id] ?? null,
                 'role' => $user->roles->first()?->label,
                 'is_active' => $user->is_active,
@@ -76,6 +80,7 @@ class UserController extends Controller
             'users' => $users,
             'filters' => $filters,
             'branches' => $this->branchOptions(),
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
             'roles' => $this->roleOptions(),
             'can' => ['create' => $viewer->can('create', User::class)],
         ]);
@@ -117,6 +122,7 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'branch_id' => $user->branch_id,
+                'department_id' => $user->department_id,
                 'customer_id' => $user->customer_id,
                 'employee_code' => $user->employee_code,
                 'position' => $user->position,
@@ -127,6 +133,7 @@ class UserController extends Controller
                 'main_email' => $user->login_user_id ? app(LinkedAccounts::class)->emailOf($user->login_user_id) : null,
             ] : null,
             'branches' => $this->branchOptions(),
+            'departments' => Department::orderBy('name')->get(['id', 'name']),
             'roles' => $this->roleOptions(),
             'customers' => $this->customerOptions(),
             'customerRole' => PermissionCatalog::CUSTOMER_ROLE,

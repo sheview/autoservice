@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  * tickets.* permissions, each within its scope (DataScope): all / branch (branch_id) /
  * customer (customer_id) / own (reported by the user or assigned to them). On top of that the
  * assignee may always see and work on their ticket (a technician can be sent to another branch);
- * a ticket given to a role (and to no one yet) counts as everyone's of that role.
+ * a ticket given to a department or a role (and to no one yet) counts as everyone's of it, and one
+ * given to a department can still be seen by all of it once someone has taken it.
  *
  *   work (start, hold)     tickets.update, and be the assignee or hold tickets.assign
  *   resolve                same as work (reporting the fix is part of the job)
@@ -28,7 +29,8 @@ class TicketPolicy extends TenantPolicy
 
     public function view(User $user, Model $ticket): bool
     {
-        return $this->permits($user, 'view') && ($this->inScope($user, $ticket, 'view') || $this->isAssignee($user, $ticket));
+        return $this->permits($user, 'view') && ($this->inScope($user, $ticket, 'view') || $this->isAssignee($user, $ticket)
+            || ((int) $ticket->getAttribute('tenant_id') === $this->tenantIdOf($user) && $this->inItsDepartment($user, $ticket)));
     }
 
     public function update(User $user, Model $ticket): bool
@@ -85,7 +87,7 @@ class TicketPolicy extends TenantPolicy
     {
         return (int) $ticket->getAttribute('reported_by') === (int) $user->id
             || (int) $ticket->getAttribute('assignee_id') === (int) $user->id
-            || $this->hasItsRole($user, $ticket);
+            || $this->mayTake($user, $ticket);
     }
 
     private function ownsOrManages(User $user, Model $ticket): bool
@@ -98,7 +100,18 @@ class TicketPolicy extends TenantPolicy
     {
         return (int) $ticket->getAttribute('tenant_id') === $this->tenantIdOf($user)
             && (($ticket->getAttribute('assignee_id') !== null && (int) $ticket->getAttribute('assignee_id') === (int) $user->id)
-                || $this->hasItsRole($user, $ticket));
+                || $this->mayTake($user, $ticket));
+    }
+
+    private function inItsDepartment(User $user, Model $ticket): bool
+    {
+        return $user->department_id !== null && (int) $ticket->getAttribute('assignee_department_id') === $user->department_id;
+    }
+
+    /** Given to a department or a role, and to no one yet: the user is in it. */
+    private function mayTake(User $user, Model $ticket): bool
+    {
+        return ($ticket->getAttribute('assignee_id') === null && $this->inItsDepartment($user, $ticket)) || $this->hasItsRole($user, $ticket);
     }
 
     /** Given to a role, and to no one yet: the user has that role here. */

@@ -330,7 +330,6 @@ return [
         'passed' => 'ปกติ',
         'failed' => 'ผิดปกติ',
         'not_inspected' => 'ไม่ได้ตรวจ',
-        'pending' => 'ยังไม่ตรวจ',
         'equipment_list' => 'รายการอุปกรณ์',
         'equipment' => 'อุปกรณ์',
         'check_item' => 'รายการตรวจ',

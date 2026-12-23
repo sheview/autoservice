@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AssigneeSelect from '@/components/AssigneeSelect.vue';
 import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -77,6 +78,7 @@ interface TicketDetail {
     branch: string | null;
     assignee_id: number | null;
     assignee_role: string | null;
+    assignee_department_id: number | null;
     assignee: string | null;
     reporter: string | null;
     sla: { response: string; resolve: string };
@@ -135,6 +137,7 @@ const props = defineProps<{
     needsComment: string[];
     assignees: { id: number; name: string }[] | null;
     assigneeRoles: { name: string; label: string }[];
+    assigneeDepartments: { id: number; name: string; people: number }[];
     // Parts on the job: those handed out (items) and the issue requests for it, which go through
     // approval before stock moves (a new one: the "issue/loan" button on top, checkoutUrl).
     // A new issue/loan request for this job, filled in from it (null: the user may not ask).
@@ -273,19 +276,10 @@ const confirmPending = () => {
 const actionClass = (action: string) => (['cancel', 'reject', 'hold'].includes(action) ? 'outline' : 'default');
 
 // --- assign / comment ----------------------------------------------------------
-const assign = useForm({ assignee_id: props.ticket.assignee_id, assignee_role: props.ticket.assignee_role });
-// One select for a person ("user:ID"), a role ("role:name") or no one ("").
-const currentAssignee = props.ticket.assignee_id
-    ? `user:${props.ticket.assignee_id}`
-    : props.ticket.assignee_role
-      ? `role:${props.ticket.assignee_role}`
-      : '';
-const assigneeChoice = computed({
-    get: () => (assign.assignee_id ? `user:${assign.assignee_id}` : assign.assignee_role ? `role:${assign.assignee_role}` : ''),
-    set: (value: string) => {
-        assign.assignee_id = value.startsWith('user:') ? Number(value.slice(5)) : null;
-        assign.assignee_role = value.startsWith('role:') ? value.slice(5) : null;
-    },
+const assign = useForm({
+    assignee_id: props.ticket.assignee_id,
+    assignee_role: props.ticket.assignee_role,
+    assignee_department_id: props.ticket.assignee_department_id,
 });
 const saveAssignee = () => assign.post(route('service.tickets.assign', props.ticket.ulid), { preserveScroll: true });
 
@@ -536,23 +530,23 @@ const stepBar = computed(() => {
 
                     <form v-if="assignees" class="ml-auto flex items-center gap-2" @submit.prevent="saveAssignee">
                         <label for="assignee" class="text-sm text-muted-foreground">{{ t('tickets.assignee') }}</label>
-                        <select id="assignee" v-model="assigneeChoice" class="h-8 rounded-md border border-input bg-transparent px-2 text-sm">
-                            <option value="">{{ t('tickets.unassigned') }}</option>
-                            <optgroup :label="t('tickets.assign_people')">
-                                <option v-for="user in assignees" :key="user.id" :value="`user:${user.id}`">{{ user.name }}</option>
-                            </optgroup>
-                            <optgroup v-if="assigneeRoles.length" :label="t('tickets.assign_roles')">
-                                <option v-for="role in assigneeRoles" :key="role.name" :value="`role:${role.name}`">
-                                    {{ t('tickets.role_option', { role: role.label }) }}
-                                </option>
-                            </optgroup>
-                        </select>
-                        <Button size="sm" variant="outline" :disabled="assign.processing || assigneeChoice === currentAssignee">
+                        <AssigneeSelect
+                            id="assignee"
+                            v-model:user="assign.assignee_id"
+                            v-model:department="assign.assignee_department_id"
+                            v-model:role="assign.assignee_role"
+                            :people="assignees"
+                            :departments="assigneeDepartments"
+                            :roles="assigneeRoles"
+                            :empty="t('tickets.unassigned')"
+                            class="h-8 max-w-64 rounded-md border border-input bg-transparent px-2 text-sm"
+                        />
+                        <Button size="sm" variant="outline" :disabled="assign.processing || !assign.isDirty">
                             {{ t('tickets.assign') }}
                         </Button>
                     </form>
                 </div>
-                <InputError :message="assign.errors.assignee_id || assign.errors.assignee_role" />
+                <InputError :message="assign.errors.assignee_id || assign.errors.assignee_department_id || assign.errors.assignee_role" />
                 <!-- A device with a warranty date in the register is answered by itself on "start". -->
                 <p
                     v-if="can.checkWarranty && !ticket.warranty.status && !ticket.warranty.asset_expires_on"

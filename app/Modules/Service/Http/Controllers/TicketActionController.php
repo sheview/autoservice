@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\CrossTenant\ForwardedTickets;
@@ -33,20 +34,21 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class TicketActionController extends Controller
 {
-    public function assign(Request $request, Ticket $ticket, AssignTicket $assignTicket, RolesWithPermission $roles): RedirectResponse
+    public function assign(Request $request, Ticket $ticket, AssignTicket $assignTicket, RolesWithPermission $roles, DepartmentsWithPermission $departments): RedirectResponse
     {
         Gate::authorize('assign', $ticket);
 
-        // A person, or else a role that may work on tickets (everyone with it sees the job).
+        // A person, or else a department or a role that may work on tickets (everyone in it sees the job).
         $validated = $request->validate(
             [
                 'assignee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deleted_at')],
                 'assignee_role' => ['nullable', 'string', Rule::in(array_column($roles->handle(TicketController::ASSIGNABLE_PERMISSION), 'name'))],
+                'assignee_department_id' => ['nullable', 'integer', $departments->rule(TicketController::ASSIGNABLE_PERMISSION)],
             ],
-            attributes: ['assignee_id' => __('service.fields.assignee_id'), 'assignee_role' => __('service.fields.assignee_role')],
+            attributes: ['assignee_id' => __('service.fields.assignee_id'), 'assignee_role' => __('service.fields.assignee_role'), 'assignee_department_id' => __('service.fields.assignee_department_id')],
         );
 
-        $assignTicket->handle($ticket, $validated['assignee_id'] ?? null, $request->user(), $validated['assignee_role'] ?? null);
+        $assignTicket->handle($ticket, $validated['assignee_id'] ?? null, $request->user(), $validated['assignee_role'] ?? null, $validated['assignee_department_id'] ?? null);
 
         return back()->with('success', __('service.tickets.assigned'));
     }

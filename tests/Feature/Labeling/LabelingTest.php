@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Contract\Actions\AddContractAssets;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Labeling\Actions\QrSvg;
 use App\Modules\Labeling\Models\AssetLabelPrint;
@@ -40,6 +41,56 @@ it('lists assets to label with search, filters and when they were last printed',
         ->assertInertia(fn (Assert $page) => $page->where('assets.total', 1));
 });
 
+it('lists the assets of a project and gives all of them to select at once', function () {
+    $category = createAssetCategory();
+    $assets = collect(range(1, 22))->map(fn () => createAsset($category, ['customer_id' => $this->customer->id]));
+    $project = createContract($this->customer);
+    app(AddContractAssets::class)->handle($project, $assets->pluck('id')->all());
+    createContract($this->customer); // no assets: not offered
+    $otherCustomer = createCustomer();
+    $admin = userWithRole('admin_company');
+
+    $this->actingAs($admin)->get("/labels?customer_id={$this->customer->id}&contract_id={$project->id}")
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('projects', 1)
+            ->where('projects.0.customer_id', $this->customer->id)
+            ->where('filters.contract_id', $project->id)
+            ->where('assets.total', 22)
+            ->has('assets.data', 20)
+            ->has('projectAssets', 22));
+
+    // together with the printed filter
+    $this->actingAs($admin)->post('/labels/print', ['assets' => [$assets[0]->ulid, $this->a1->ulid], 'template' => 'roll_50x30']);
+    $this->actingAs($admin)->get("/labels?contract_id={$project->id}&printed=no")
+        ->assertInertia(fn (Assert $page) => $page->where('assets.total', 21)->has('projectAssets', 21));
+    $this->actingAs($admin)->get("/labels?contract_id={$project->id}&printed=yes")
+        ->assertInertia(fn (Assert $page) => $page->where('assets.total', 1)->where('projectAssets', [$assets[0]->ulid]));
+
+    // a project of another customer than the chosen one is dropped
+    $this->actingAs($admin)->get("/labels?customer_id={$otherCustomer->id}&contract_id={$project->id}")
+        ->assertInertia(fn (Assert $page) => $page->where('filters.contract_id', null)->where('projectAssets', []));
+});
+
+it('offers no projects of another tenant or to someone who may not see contracts', function () {
+    $other = createTenant('other');
+    $theirs = asTenant($other, function () {
+        $customer = createCustomer();
+        $project = createContract($customer);
+        app(AddContractAssets::class)->handle($project, [createAsset(createAssetCategory(), ['customer_id' => $customer->id])->id]);
+
+        return $project;
+    });
+    $this->actingAs(userWithRole('admin_company'))->get("/labels?contract_id={$theirs->id}")
+        ->assertInertia(fn (Assert $page) => $page->has('projects', 0)->where('filters.contract_id', null)->where('projectAssets', []));
+
+    $mine = createContract($this->customer);
+    app(AddContractAssets::class)->handle($mine, [$this->a1->id]);
+    Role::create(['name' => 'viewer', 'label' => 'Viewer', 'guard_name' => 'web']);
+    grantTo('viewer', ['assets.view', 'labels.view']);
+    $this->actingAs(userWithRole('viewer'))->get("/labels?contract_id={$mine->id}")
+        ->assertInertia(fn (Assert $page) => $page->has('projects', 0)->where('filters.contract_id', null)->where('projectAssets', []));
+});
+
 it('renders the print page with a QR code that opens the scan page', function () {
     $this->actingAs($this->tech)->get("/labels/print?assets={$this->a2->ulid},{$this->a1->ulid}&template=roll_40x25")
         ->assertInertia(fn (Assert $page) => $page->component('Labeling/Print')
@@ -54,6 +105,16 @@ it('renders the print page with a QR code that opens the scan page', function ()
     $this->actingAs($this->tech)->get('/labels/print?assets=')->assertNotFound();
     $this->actingAs($this->tech)->get("/labels/print?assets={$this->a1->ulid}&template=huge")->assertNotFound();
     $this->actingAs($this->tech)->get('/labels/print?assets='.implode(',', array_fill(0, 301, $this->a1->ulid)))->assertNotFound();
+});
+
+it('prints the IP address on detailed labels, when the device has one', function () {
+    $this->a1->update(['ip_address' => '192.168.100.200']);
+    $url = "/labels/print?assets={$this->a1->ulid},{$this->a2->ulid}";
+
+    $this->actingAs($this->tech)->get("{$url}&template=a3_5x6")
+        ->assertInertia(fn (Assert $page) => $page->where('labels.0.ip_address', '192.168.100.200')->where('labels.1.ip_address', null));
+    $this->actingAs($this->tech)->get("{$url}&template=roll_50x30")
+        ->assertInertia(fn (Assert $page) => $page->where('labels.0.ip_address', null));
 });
 
 it('puts only its own link in the QR code of each label, not those of the labels before it', function () {

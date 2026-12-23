@@ -17,6 +17,7 @@ interface UserRow {
     employee_code: string | null;
     position: string | null;
     branch: string | null;
+    department: string | null;
     customer: string | null;
     role: string | null;
     is_active: boolean;
@@ -26,6 +27,7 @@ interface UserRow {
 interface Filters {
     search: string;
     branch_id: number | null;
+    department_id: number | null;
     role: string | null;
     status: string | null;
     sort: string;
@@ -37,6 +39,7 @@ const props = defineProps<{
     users: Paginated<UserRow>;
     filters: Filters;
     branches: { id: number; name: string }[];
+    departments: { id: number; name: string }[];
     roles: { name: string; label: string }[];
     can: { create: boolean };
 }>();
@@ -56,6 +59,7 @@ const columns = [
     { key: 'email', sortable: true },
     { key: 'employee_code', sortable: true },
     { key: 'branch', sortable: false },
+    { key: 'department', sortable: false },
     { key: 'role', sortable: false },
 ];
 
@@ -88,6 +92,10 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                 <select v-model="filters.branch_id" :class="selectClass" :aria-label="t('users.branch')">
                     <option :value="null">{{ t('users.all_branches') }}</option>
                     <option v-for="branch in branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
+                </select>
+                <select v-if="departments.length" v-model="filters.department_id" :class="selectClass" :aria-label="t('users.department')">
+                    <option :value="null">{{ t('users.all_departments') }}</option>
+                    <option v-for="department in departments" :key="department.id" :value="department.id">{{ department.name }}</option>
                 </select>
                 <select v-model="filters.role" :class="selectClass" :aria-label="t('users.role')">
                     <option :value="null">{{ t('users.all_roles') }}</option>
@@ -132,6 +140,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                             <td class="px-4 py-2">{{ user.employee_code ?? '—' }}</td>
                             <td class="px-4 py-2">{{ user.branch ?? t('users.no_branch') }}</td>
+                            <td class="px-4 py-2">{{ user.department ?? '—' }}</td>
                             <td class="px-4 py-2">
                                 <div>{{ user.role ?? '—' }}</div>
                                 <div v-if="user.customer" class="text-xs text-muted-foreground">{{ user.customer }}</div>
@@ -148,7 +157,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                         </tr>
                         <tr v-if="users.data.length === 0">
-                            <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_results') }}</td>
+                            <td colspan="8" class="px-4 py-8 text-center text-muted-foreground">{{ t('common.no_results') }}</td>
                         </tr>
                     </tbody>
                 </table>

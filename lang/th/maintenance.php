@@ -248,6 +248,7 @@ return [
         'title' => 'ชื่อแผน',
         'interval_months' => 'ความถี่',
         'assignee_id' => 'ช่าง',
+        'assignee_department_id' => 'แผนกที่รับผิดชอบ',
         'notes' => 'หมายเหตุ',
         'scheduled_on' => 'วันนัด',
         'result' => 'ผล',

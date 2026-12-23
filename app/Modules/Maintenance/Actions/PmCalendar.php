@@ -43,7 +43,7 @@ class PmCalendar
             ->where('status', '!=', PmVisit::STATUS_CANCELLED)
             ->whereRaw('coalesce(scheduled_on, due_on) between ? and ?', [$first->toDateString(), $first->endOfMonth()->toDateString()])
             ->when($filters['customer_id'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))
-            ->when($assignee === 'me', fn ($q) => $q->where('assignee_id', $user->id))
+            ->when($assignee === 'me', fn ($q) => $q->where(fn ($q) => SearchPmVisits::assignedTo($q, $user)))
             ->when($assignee === 'none', fn ($q) => $q->whereNull('assignee_id'))
             ->when(ctype_digit($assignee), fn ($q) => $q->where('assignee_id', (int) $assignee))
             ->orderByRaw('coalesce(scheduled_on, due_on)')

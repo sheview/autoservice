@@ -15,6 +15,7 @@ interface UserForm {
     name: string;
     email: string;
     branch_id: number | null;
+    department_id: number | null;
     customer_id: number | null;
     employee_code: string | null;
     position: string | null;
@@ -28,6 +29,7 @@ interface UserForm {
 const props = defineProps<{
     user: UserForm | null;
     branches: { id: number; name: string }[];
+    departments: { id: number; name: string }[];
     roles: { name: string; label: string }[];
     customers: { id: number; code: string; name: string }[];
     customerRole: string;
@@ -46,6 +48,7 @@ const form = useForm({
     password: '',
     password_confirmation: '',
     branch_id: props.user?.branch_id ?? null,
+    department_id: props.user?.department_id ?? null,
     customer_id: props.user?.customer_id ?? null,
     employee_code: props.user?.employee_code ?? '',
     position: props.user?.position ?? '',
@@ -64,6 +67,7 @@ const isCustomerAccount = computed(() => form.role === props.customerRole);
 watch(isCustomerAccount, (yes) => {
     if (yes) {
         form.branch_id = null;
+        form.department_id = null;
         form.main_email = '';
     } else form.customer_id = null;
 });
@@ -153,6 +157,16 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                             <option v-for="branch in branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
                         </select>
                         <InputError :message="form.errors.branch_id" />
+                    </div>
+
+                    <div v-if="!isCustomerAccount" class="grid content-start gap-2">
+                        <Label for="department_id">{{ t('users.department') }}</Label>
+                        <select id="department_id" v-model="form.department_id" :class="selectClass">
+                            <option :value="null">{{ t('users.no_department') }}</option>
+                            <option v-for="department in departments" :key="department.id" :value="department.id">{{ department.name }}</option>
+                        </select>
+                        <p class="text-xs text-muted-foreground">{{ t('users.department_hint') }}</p>
+                        <InputError :message="form.errors.department_id" />
                     </div>
 
                     <div class="grid content-start gap-2">

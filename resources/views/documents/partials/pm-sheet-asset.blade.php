@@ -1,8 +1,11 @@
-{{-- One piece of equipment on its own page (per_asset template): what it is, every field (pm-field), photos. --}}
+{{-- One piece of equipment on its own page (per_asset template): what it is, every field (pm-field), photos.
+     Not inspected yet: no result is printed, the sheet may be filled in by hand. --}}
 @php($asset = $item['asset'] ?? [])
 <h3 style="font-size: 11pt; border-bottom: 1px solid #999; padding-bottom: 2px">
     <span style="font-family: monospace">{{ $asset['asset_code'] ?? '-' }}</span> {{ $asset['name'] ?? '' }}
-    <span class="result-{{ $item['result'] }}" style="margin-left: 6px">{{ __('ui.pm_visits.results.'.$item['result']) }}</span>
+    @if ($item['result'] !== 'pending')
+        <span class="result-{{ $item['result'] }}" style="margin-left: 6px">{{ __('ui.pm_visits.results.'.$item['result']) }}</span>
+    @endif
 </h3>
 <div class="facts" style="margin-top: 4px">
     <div class="fact"><span class="label">{{ __('document.pm.brand_model') }}</span><span class="value">{{ collect([$asset['brand'] ?? null, $asset['model'] ?? null])->filter()->implode(' / ') }}</span></div>

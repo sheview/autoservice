@@ -119,21 +119,19 @@ const placeOf = (item: FieldItem) => {
 };
 
 // Equipment with its own form, by place, in the order of the work order.
-const groups = computed(() => {
-    const term = search.value.trim().toLowerCase();
+const groupsOf = (wanted: (item: FieldItem) => boolean) => {
     const map = new Map<string, { title: string; items: FieldItem[] }>();
-    for (const item of live.value.filter((i) => !inTable(i) && matches(i, term))) {
+    for (const item of live.value.filter((i) => !inTable(i) && wanted(i))) {
         const title = placeOf(item);
         if (!map.has(title)) map.set(title, { title, items: [] });
         map.get(title)!.items.push(item);
     }
     return [...map.values()];
-});
+};
 
 // Each table template's equipment by place; a part (parent_asset_id) right under its main piece when
 // both are in the same table. A set is shown when any of its pieces matches the search.
-const tableSections = computed(() => {
-    const term = search.value.trim().toLowerCase();
+const tablesOf = (wanted: (item: FieldItem) => boolean) => {
     const byCode = new Map<string, FieldItem[]>();
     for (const item of live.value.filter(inTable)) byCode.set(item.template_code!, [...(byCode.get(item.template_code!) ?? []), item]);
 
@@ -149,13 +147,27 @@ const tableSections = computed(() => {
             const parent = item.asset!.parent_asset_id;
             if (parent && ids.has(parent)) continue;
             const rows = [item, ...(parts.get(item.asset!.id) ?? [])];
-            if (!rows.some((row) => matches(row, term))) continue;
+            if (!rows.some(wanted)) continue;
             const title = placeOf(item);
             if (!places.has(title)) places.set(title, { title, sets: [] });
             places.get(title)!.sets.push({ rows: rows as TableRow[] });
         }
         return { code, fields: props.tables[code], places: [...places.values()] };
     });
+};
+
+const wantedNow = (item: FieldItem) => matches(item, search.value.trim().toLowerCase());
+const groups = computed(() => groupsOf(wantedNow));
+const tableSections = computed(() => tablesOf(wantedNow));
+
+// 1, 2, 3... down the whole page. A piece keeps its number while the list is searched or filtered.
+const numbers = computed(() => {
+    const everything = () => true;
+    const inOrder = [
+        ...tablesOf(everything).flatMap((section) => section.places.flatMap((place) => place.sets.flatMap((set) => set.rows.map((row) => row.id)))),
+        ...groupsOf(everything).flatMap((group) => group.items.map((item) => item.id)),
+    ];
+    return new Map(inOrder.map((id, index) => [id, index + 1]));
 });
 
 // "ผ่านทั้งหมด" / "ผ่านทั้งชุด"
@@ -344,6 +356,7 @@ const errors = computed(() => page.props.errors as Record<string, string>);
                 :working="visit.working"
                 :reasons="notInspectedReasons"
                 :highlighted="highlighted"
+                :numbers="numbers"
                 :busy="passing"
                 @saved="merge"
                 @pass="pass"
@@ -363,6 +376,7 @@ const errors = computed(() => page.props.errors as Record<string, string>);
                             class="flex min-h-14 items-center gap-3 rounded-lg border p-3 text-sm"
                             :class="visit.working ? 'transition hover:bg-muted/50' : 'opacity-80'"
                         >
+                            <span class="w-7 shrink-0 text-right tabular-nums text-muted-foreground">{{ numbers.get(item.id) }}.</span>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate font-medium">{{ item.asset?.name ?? '-' }}</span>
                                 <span class="block truncate font-mono text-xs text-muted-foreground">

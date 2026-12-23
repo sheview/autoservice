@@ -148,3 +148,19 @@ it('turns the equipment table when it has many fields: a row per field, six piec
     expect(view('documents.partials.pm-sheet-grouped', ['items' => $few])->render())
         ->toContain('class="grouped"')->not->toContain('turned');
 });
+
+it('leaves the results blank on a sheet not inspected yet, to be filled in by hand', function () {
+    // checked in part: only the pieces already checked show a result
+    $first = $this->visit->items()->orderBy('id')->first();
+    $this->visit->items()->whereKeyNot($first->id)->update(['result' => 'pending']);
+    $html = $this->actingAs($this->admin)->get("{$this->url}/sheet?print=1")->assertOk()->getContent();
+    expect($html)->not->toContain('ยังไม่ตรวจ')->toContain('ผิดปกติ')->toContain('<div class="result-failed"><b>1</b>');
+
+    // nothing checked: no counts either
+    $this->visit->items()->update(['result' => 'pending']);
+    $html = $this->actingAs($this->admin)->get("{$this->url}/sheet?print=1")->assertOk()->getContent();
+    expect($html)->not->toContain('ยังไม่ตรวจ')->toContain('<div class="result-passed"><b>&nbsp;</b>')->toContain('UPS ชั้น 2');
+
+    $one = $this->actingAs($this->admin)->get("{$this->url}/sheet?print=1&item={$first->id}")->assertOk()->getContent();
+    expect($one)->not->toContain('ยังไม่ตรวจ')->toContain('แรงดันขาเข้า');
+});

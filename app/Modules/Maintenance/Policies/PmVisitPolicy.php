@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * pm-visits.* for PM work orders. They have no branch; customer = work orders of the account's
- * customer; project = those of the user's project teams; own = those the user is the technician of.
+ * customer; project = those of the user's project teams; own = those the user is the technician of,
+ * or given to their department and to no one yet; the whole department can still see them after that.
+ * Whoever made a work order by hand can always see it (not a wider right to change it).
  *
  *   create (a work order by hand)                     pm-visits.create
  *   update (schedule, assign, equipment), cancel      pm-visits.update
@@ -32,6 +34,12 @@ class PmVisitPolicy extends TenantPolicy
     protected array $actions = ['perform' => 'complete', 'cancel' => 'update'];
 
     protected ?string $branchColumn = null;
+
+    public function view(User $user, Model $visit): bool
+    {
+        return parent::view($user, $visit) || ($this->permits($user, 'view')
+            && (int) $visit->getAttribute('tenant_id') === $this->tenantIdOf($user) && ($this->inItsDepartment($user, $visit) || $this->madeBy($user, $visit)));
+    }
 
     public function perform(User $user, Model $visit): bool
     {
@@ -82,6 +90,18 @@ class PmVisitPolicy extends TenantPolicy
 
     protected function owns(User $user, Model $model): bool
     {
-        return $model->getAttribute('assignee_id') !== null && (int) $model->getAttribute('assignee_id') === (int) $user->id;
+        return $model->getAttribute('assignee_id') !== null
+            ? (int) $model->getAttribute('assignee_id') === (int) $user->id
+            : $this->inItsDepartment($user, $model);
+    }
+
+    private function madeBy(User $user, Model $visit): bool
+    {
+        return $user->customer_id === null && $visit->getAttribute('created_by') !== null && (int) $visit->getAttribute('created_by') === (int) $user->id;
+    }
+
+    private function inItsDepartment(User $user, Model $visit): bool
+    {
+        return $user->department_id !== null && (int) $visit->getAttribute('assignee_department_id') === $user->department_id;
     }
 }

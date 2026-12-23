@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Notification;
 /**
  * For the current tenant: e-mails about rounds that have not started and whose date (the
  * appointment, or the due date when there is none) is within REMIND_DAYS, or already passed.
- * Each technician gets their own rounds; rounds without a technician go to the users with
+ * Each technician gets their own rounds, everyone in a department those given to it; rounds without a technician go to the users with
  * pm-visits.update (beyond their own rounds), so someone assigns them. Each round is e-mailed once; a new date or technician
  * re-arms it (UpdatePmVisit, SavePmPlan).
  */
@@ -61,6 +61,14 @@ class NotifyUpcomingPm
         }
 
         $unassigned = $visits->whereNull('assignee_id')->values();
+        foreach ($unassigned->whereNotNull('assignee_department_id')->groupBy('assignee_department_id') as $departmentId => $rounds) {
+            $people = $this->usersWithPermission->handle(PmPlanRequest::ASSIGNABLE_PERMISSION)->where('department_id', $departmentId)->values();
+            // Nobody left in the department who can do it: the managers hear about it below.
+            if ($people->isNotEmpty()) {
+                Notification::sendNow($people, new UpcomingPmNotification($rounds->values(), $customers, forManagers: false));
+                $unassigned = $unassigned->whereNotIn('id', $rounds->modelKeys())->values();
+            }
+        }
         // Those who may assign any round: pm-visits.update over more than their own rounds.
         $managers = $staff->filter(fn ($user) => in_array(DataScope::of($user, self::MANAGER_PERMISSION), [PermissionCatalog::SCOPE_ALL, PermissionCatalog::SCOPE_BRANCH], true))->values();
         if ($unassigned->isNotEmpty() && $managers->isNotEmpty()) {
