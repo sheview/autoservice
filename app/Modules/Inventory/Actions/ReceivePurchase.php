@@ -7,6 +7,7 @@ use App\Modules\Inventory\Models\PurchaseReceipt;
 use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Inventory\Support\PurchaseAlert;
 use App\Modules\Inventory\Support\PurchaseWorkflow;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -29,7 +30,8 @@ class ReceivePurchase
     /**
      * @param  array{quantity: int, brand?: string|null, model?: string|null, unit_price?: int|null,
      *     serials?: list<string>, note?: string|null, item_kind?: string|null, asset_category_id?: int|null,
-     *     location?: string|null, part_id?: int|null, part_code?: string|null, track_serial?: bool|null}  $data  validated; unit_price in satang
+     *     location?: string|null, part_id?: int|null, part_code?: string|null, track_serial?: bool|null,
+     *     photos?: list<UploadedFile>|null}  $data  validated; unit_price in satang
      */
     public function handle(PurchaseRequest $request, array $data, User $actor): PurchaseReceipt
     {
@@ -80,6 +82,7 @@ class ReceivePurchase
                     'part_id' => $data['part_id'] ?? null,
                     'part_code' => $data['part_code'] ?? null,
                     'track_serial' => $data['track_serial'] ?? null,
+                    'photos' => $data['photos'] ?? [],
                 ], $actor);
             }
 

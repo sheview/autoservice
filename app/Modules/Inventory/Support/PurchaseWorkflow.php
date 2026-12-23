@@ -13,7 +13,7 @@ use App\Modules\Inventory\Models\PurchaseRequest as PR;
  *
  * After the order the status follows the quantities (progress()): deliveries are recorded as
  * receipts (ReceivePurchase), registered into the system (RegisterPurchaseReceipt) and handed out
- * on issue/loan requests (RecordPurchaseIssued).
+ * on issue/loan requests (RecordPurchaseIssued); once those are closed it is completed (CompletePurchases).
  */
 class PurchaseWorkflow
 {
@@ -61,7 +61,7 @@ class PurchaseWorkflow
      */
     public static function progress(PR $request): string
     {
-        if (! in_array($request->status, [PR::STATUS_APPROVED, PR::STATUS_ORDERED, ...PR::RECEIVING_STATUSES], true)) {
+        if ($request->status === PR::STATUS_COMPLETED || ! in_array($request->status, [PR::STATUS_APPROVED, PR::STATUS_ORDERED, ...PR::RECEIVING_STATUSES], true)) {
             return $request->status;
         }
 

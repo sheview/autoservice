@@ -2,6 +2,7 @@
 
 namespace App\Modules\Inventory\Http\Requests;
 
+use App\Modules\Inventory\Http\Requests\Concerns\ReadsReceivedGoods;
 use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
@@ -10,12 +11,14 @@ use Illuminate\Validation\Rule;
 
 /**
  * A delivery of a purchase request: how many came, and what the buyer read off the goods
- * (brand, model, serial numbers one per line, the price paid in baht), what it goes into the system
+ * (brand, model, serial numbers one per line, the price paid in baht, photos), what it goes into the system
  * as when the request does not say. Checked against what is
  * still to come in ReceivePurchase.
  */
 class ReceivePurchaseForm extends FormRequest
 {
+    use ReadsReceivedGoods;
+
     public const MAX_SERIALS = 500;
 
     public function authorize(): bool
@@ -32,21 +35,6 @@ class ReceivePurchaseForm extends FormRequest
             PurchaseRequest::KIND_PART => $this->user()->can('stock-movements.create'),
             default => true, // the rules say what is missing
         };
-    }
-
-    /** Serial numbers come as text, one per line (or a list); blank lines are dropped. */
-    protected function prepareForValidation(): void
-    {
-        $serials = $this->input('serials');
-        if (is_string($serials)) {
-            $serials = preg_split('/\r\n|\r|\n/', $serials) ?: [];
-        }
-        if (is_array($serials)) {
-            $this->merge(['serials' => array_values(array_filter(
-                array_map(fn ($serial) => is_scalar($serial) ? trim((string) $serial) : $serial, $serials),
-                fn ($serial) => $serial !== '' && $serial !== null,
-            ))]);
-        }
     }
 
     public function rules(): array
@@ -68,24 +56,16 @@ class ReceivePurchaseForm extends FormRequest
             'brand' => ['nullable', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:100'],
             'unit_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'], // baht
-            'serials' => ['nullable', 'array', 'max:'.self::MAX_SERIALS],
-            'serials.*' => ['string', 'max:255', 'distinct:ignore_case'],
+            ...$this->goodsRules(),
             'note' => ['nullable', 'string', 'max:2000'],
         ];
-    }
-
-    public function attributes(): array
-    {
-        return [...__('inventory.purchase_requests.fields'), 'serials.*' => __('inventory.purchase_requests.fields.serials')];
     }
 
     /** @return array<string, mixed> for ReceivePurchase: price in satang */
     public function receiptData(): array
     {
-        $data = $this->validated();
-        if (! $this->user()->can('parts.serials')) {
-            unset($data['track_serial']);
-        }
+        $kind = $this->input('item_kind') ?? $this->route('purchase_request')->item_kind;
+        $data = $this->allowed($this->validated(), $kind === PurchaseRequest::KIND_PART);
         $data['unit_price'] = Money::toSatang($data['unit_price'] ?? null);
 
         return $data;

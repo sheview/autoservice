@@ -15,7 +15,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
 
 /**
  * A request to buy something the company does not have (e.g. nothing spare was found to lend).
- * pending → approved → ordered → partially_received → received → registered → issued, or
+ * pending → approved → ordered → partially_received → received → registered → issued → completed, or
  * rejected / cancelled (PurchaseWorkflow). Delivered in one or more receipts; qty_received,
  * qty_registered and qty_issued count how far it got. unit_price is an estimate in satang; links
  * are the product pages; quotations are attached (HasAttachments). It says what it is for
@@ -43,18 +43,21 @@ class PurchaseRequest extends Model implements HasMedia
 
     public const STATUS_ISSUED = 'issued';
 
+    /** All of it handed out and the requests that took it closed: whoever asked has it (CompletePurchases). */
+    public const STATUS_COMPLETED = 'completed';
+
     public const STATUS_CANCELLED = 'cancelled';
 
     public const STATUSES = [
         self::STATUS_PENDING, self::STATUS_APPROVED, self::STATUS_ORDERED, self::STATUS_PARTIALLY_RECEIVED, self::STATUS_RECEIVED,
-        self::STATUS_REGISTERED, self::STATUS_ISSUED, self::STATUS_REJECTED, self::STATUS_CANCELLED,
+        self::STATUS_REGISTERED, self::STATUS_ISSUED, self::STATUS_COMPLETED, self::STATUS_REJECTED, self::STATUS_CANCELLED,
     ];
 
     /** Still on its way: waiting, approved, ordered or partly delivered. */
     public const OPEN_STATUSES = [self::STATUS_PENDING, self::STATUS_APPROVED, self::STATUS_ORDERED, self::STATUS_PARTIALLY_RECEIVED];
 
     /** Some of it has arrived: what arrived can be registered and handed out. */
-    public const RECEIVING_STATUSES = [self::STATUS_PARTIALLY_RECEIVED, self::STATUS_RECEIVED, self::STATUS_REGISTERED, self::STATUS_ISSUED];
+    public const RECEIVING_STATUSES = [self::STATUS_PARTIALLY_RECEIVED, self::STATUS_RECEIVED, self::STATUS_REGISTERED, self::STATUS_ISSUED, self::STATUS_COMPLETED];
 
     /** What it becomes once it arrives (item_kind): an asset of asset_category_id, or stock of a part. */
     public const KIND_ASSET = 'asset';

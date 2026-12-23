@@ -69,6 +69,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(10)->by('ip:'.$request->ip()),
             Limit::perHour(30)->by('ip:'.$request->ip()),
         ]);
+        // Asking for an account (Identity\SignupController): a whole office may share one address. The
+        // codes are also limited per e-mail and per code (SendSignupCode, SignupVerification).
+        RateLimiter::for('signup', fn (Request $request) => [
+            Limit::perMinute(20)->by('ip:'.$request->ip()),
+            Limit::perHour(200)->by('ip:'.$request->ip()),
+        ]);
         RateLimiter::for('qr-report', fn (Request $request) => [
             Limit::perMinute(3)->by('ip:'.$request->ip()),
             Limit::perHour(10)->by('ip:'.$request->ip()),

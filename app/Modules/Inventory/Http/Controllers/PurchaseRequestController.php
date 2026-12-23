@@ -4,7 +4,7 @@ namespace App\Modules\Inventory\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Asset\Actions\AssetLabels;
-use App\Modules\Asset\Actions\CategoryNames;
+use App\Modules\Asset\Actions\CategoryOptions;
 use App\Modules\Asset\Actions\CheckoutRequestRef;
 use App\Modules\Asset\Actions\CheckoutsForPurchase;
 use App\Modules\Contract\Actions\ContractLabels;
@@ -19,7 +19,9 @@ use App\Modules\Inventory\Actions\MovePurchaseBatch;
 use App\Modules\Inventory\Actions\MovePurchaseRequest;
 use App\Modules\Inventory\Actions\OpenPurchaseRequests;
 use App\Modules\Inventory\Actions\PurchaseBatchOf;
+use App\Modules\Inventory\Actions\PurchaseIssueLines;
 use App\Modules\Inventory\Actions\PurchaseItemSuggestions;
+use App\Modules\Inventory\Actions\PurchaseReceiptDefaults;
 use App\Modules\Inventory\Actions\SavePurchaseRequest;
 use App\Modules\Inventory\Actions\SearchPurchaseRequests;
 use App\Modules\Inventory\Http\Requests\PurchaseRequestRequest;
@@ -84,7 +86,8 @@ class PurchaseRequestController extends Controller
 
     /**
      * ?item= starts the request from what was searched for on the issue/loan page; ?checkout= is
-     * that issue/loan request (saved as a draft), which the purchase is tied to.
+     * that issue/loan request (saved as a draft), which the purchase is tied to; ?ticket= is the job
+     * it is for, which fills in the customer, the project and the unit replaced.
      */
     public function create(Request $request, Modules $modules): Response
     {
@@ -104,6 +107,9 @@ class PurchaseRequestController extends Controller
             'maxLinks' => PurchaseRequest::MAX_LINKS,
             'contracts' => $modules->enabled('contract') ? app(ContractOptions::class)->handle(null, $request->user(), 'purchase-requests.create') : [],
             ...$this->purposeProps($request->user(), $modules, null),
+            'ticket' => $request->filled('ticket') && $modules->enabled('service')
+                ? (app(TicketsForCheckout::class)->handle($request->user(), [$request->integer('ticket')])[$request->integer('ticket')] ?? null)
+                : null,
         ]);
     }
 
@@ -152,7 +158,7 @@ class PurchaseRequestController extends Controller
             $project = $contract ? "{$contract['contract_no']} {$contract['title']}" : null;
             $links = $central->request($request->user(), $shared, $items, $tickets, $project, $request->attachments());
 
-            return redirect()->route('inventory.purchase-requests.index')->with('success', __('platform.purchases.sent', [
+            return ($this->backToTicket($request, $modules) ?? redirect()->route('inventory.purchase-requests.index'))->with('success', __('platform.purchases.sent', [
                 'company' => $purchaser->name, 'no' => collect($links)->pluck('target_label')->implode(', '),
             ]));
         }
@@ -160,9 +166,21 @@ class PurchaseRequestController extends Controller
         $opened = $open->handle($request->shared(), $request->items(), $request->user(), $request->attachments());
         $pr = $opened[0];
 
-        return redirect()->route('inventory.purchase-requests.show', $pr)->with('success', count($opened) > 1
+        return ($this->backToTicket($request, $modules) ?? redirect()->route('inventory.purchase-requests.show', $pr))->with('success', count($opened) > 1
             ? __('inventory.purchase_requests.created_batch', ['count' => count($opened), 'from' => $pr->pr_no, 'to' => end($opened)->pr_no])
             : __('inventory.purchase_requests.created', ['no' => $pr->pr_no]));
+    }
+
+    /** Asked from a ticket's page: back to it (one the user may see: validated as the item's ticket). */
+    private function backToTicket(PurchaseRequestRequest $request, Modules $modules): ?RedirectResponse
+    {
+        $id = (int) $request->validated('ticket_id');
+        if (! $request->boolean('from_ticket') || $id === 0 || ! $modules->enabled('service')) {
+            return null;
+        }
+        $ticket = app(TicketsForCheckout::class)->handle($request->user(), [$id])[$id] ?? null;
+
+        return $ticket ? redirect()->route('service.tickets.show', $ticket['ulid']) : null;
     }
 
     public function show(Request $request, PurchaseRequest $purchaseRequest, Modules $modules): Response
@@ -199,7 +217,10 @@ class PurchaseRequestController extends Controller
                 'categories' => $this->categoryOptions($modules),
                 'parts' => Part::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'unit', 'track_serial']),
                 'canSerials' => $user->can('parts.serials'),
+                'partPhotos' => $user->can('parts.update'),
             ] : null,
+            // What the receiving form starts with, read from the request; the buyer corrects it.
+            'receiveDefaults' => $canReceive ? app(PurchaseReceiptDefaults::class)->handle($purchaseRequest) : null,
             // The project it is for: number and title.
             'contract' => $purchaseRequest->contract_id && $modules->enabled('contract')
                 ? app(ContractLabels::class)->handle([$purchaseRequest->contract_id])[$purchaseRequest->contract_id] ?? null
@@ -313,7 +334,6 @@ class PurchaseRequestController extends Controller
         return $this->destroyAttachment($purchaseRequest, $attachment);
     }
 
-    /** @return list<array{id: int, name: string}> asset categories (Asset module), for "goes into the system as" */
     /**
      * @return array{items: list<array<string, mixed>>, decidable: array<string, int>}|null
      */
@@ -370,11 +390,10 @@ class PurchaseRequestController extends Controller
         return $photo ? route('inventory.purchase-requests.replaced-photo', [$pr, 'v' => $photo->id]) : null;
     }
 
+    /** @return list<array{id: int, name: string, requires_serial: bool}> asset categories (Asset module), for "goes into the system as" */
     private function categoryOptions(Modules $modules): array
     {
-        return $modules->enabled('asset')
-            ? collect(app(CategoryNames::class)->handle())->map(fn (string $name, int $id) => ['id' => $id, 'name' => $name])->values()->all()
-            : [];
+        return $modules->enabled('asset') ? app(CategoryOptions::class)->handle() : [];
     }
 
     /** @return list<string> the work queues (tabs) the user has a part in */
@@ -400,7 +419,8 @@ class PurchaseRequestController extends Controller
      */
     private function issueUrl(PurchaseRequest $pr, array $checkouts, User $user, Modules $modules): ?string
     {
-        if (! $modules->enabled('asset') || $pr->qty_registered <= $pr->qty_issued) {
+        // Nothing left, or all of it asked for already and waiting to be handed out.
+        if (! $modules->enabled('asset') || $pr->qty_registered <= $pr->qty_issued || app(PurchaseIssueLines::class)->lines($pr) === []) {
             return null;
         }
         $draft = collect($checkouts)->first(fn (array $c) => $c['source'] && $c['status'] === 'draft' && $c['editable']);

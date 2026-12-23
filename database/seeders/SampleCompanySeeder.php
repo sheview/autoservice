@@ -876,7 +876,7 @@ class SampleCompanySeeder extends Seeder
 
     /**
      * Purchase requests in every status: pending, rejected, cancelled, approved, ordered, partly
-     * received, received (not yet put into the system), registered, and issued to who asked.
+     * received, received (not yet put into the system), registered, issued to who asked, and completed.
      */
     private function purchaseRequests(): void
     {
@@ -954,30 +954,44 @@ class SampleCompanySeeder extends Seeder
         $this->at(3, 11);
         $receive->handle($pr, ['quantity' => 2, 'brand' => 'APC', 'model' => 'BX1100LI-MS', 'serials' => ['3B2311X10001', '3B2311X10002'],
             'location' => 'คลังสาขาเชียงใหม่', 'item_kind' => PurchaseRequest::KIND_ASSET, 'asset_category_id' => $category('UPS')], $this->admin());
+
+        // The same, and the technician has it: the issue request is closed and the purchase completed.
+        $done = $ask(['item_name' => 'SSD Kingston NV2 1TB', 'quantity' => 1, 'unit' => 'ชิ้น', 'unit_price' => 1_900 * 100], 8);
+        $this->at(7);
+        $move->handle($done, 'approve', $this->admin());
+        $this->at(3, 13);
+        $receive->handle($done, ['quantity' => 1, 'brand' => 'Kingston', 'model' => 'NV2 1TB', 'unit_price' => 1_850 * 100,
+            'item_kind' => PurchaseRequest::KIND_PART], $this->admin());
+
         $this->at(2, 10);
-        $lines = app(PurchaseIssueLines::class)->handle($pr->fresh()->ulid, $this->admin());
-        if ($lines !== null) {
-            $asker = $this->tech1();
-            $checkout = app(SaveCheckoutRequest::class)->handle(null, [
-                'borrower_user_id' => $asker->id,
-                'contract_id' => $lines['contract_id'],
-                'purpose' => "ติดตั้งตามใบขอซื้อ {$lines['pr_no']}",
-                'work_orders' => [$this->workOrderScan()],
-                'items' => array_map(fn (array $line) => [
-                    'item_type' => $line['item_type'],
-                    'asset_id' => $line['item_type'] === CheckoutItem::TYPE_ASSET ? $line['id'] : null,
-                    'part_id' => $line['item_type'] === CheckoutItem::TYPE_PART ? $line['id'] : null,
-                    'checkout_type' => CheckoutItem::ISSUE,
-                    'qty' => $line['qty'],
-                    'purchase_request_id' => $lines['id'],
-                    'purpose' => 'delivery',
-                    'for_internal' => true,
-                ], $lines['lines']),
-            ], $asker);
-            // Bought on an approved purchase: approved at once; the store hands it out.
-            $checkout = app(SubmitCheckoutRequest::class)->handle($checkout, $asker);
-            foreach ($checkout->items()->orderBy('id')->get() as $item) {
-                app(FulfillCheckoutItem::class)->handle($item, $item->remaining(), $this->admin());
+        foreach ([[$pr, false], [$done, true]] as [$pr, $received]) {
+            $lines = app(PurchaseIssueLines::class)->handle($pr->fresh()->ulid, $this->admin());
+            if ($lines !== null) {
+                $asker = $this->tech1();
+                $checkout = app(SaveCheckoutRequest::class)->handle(null, [
+                    'borrower_user_id' => $asker->id,
+                    'contract_id' => $lines['contract_id'],
+                    'purpose' => "ติดตั้งตามใบขอซื้อ {$lines['pr_no']}",
+                    'work_orders' => [$this->workOrderScan()],
+                    'items' => array_map(fn (array $line) => [
+                        'item_type' => $line['item_type'],
+                        'asset_id' => $line['item_type'] === CheckoutItem::TYPE_ASSET ? $line['id'] : null,
+                        'part_id' => $line['item_type'] === CheckoutItem::TYPE_PART ? $line['id'] : null,
+                        'checkout_type' => CheckoutItem::ISSUE,
+                        'qty' => $line['qty'],
+                        'purchase_request_id' => $lines['id'],
+                        'purpose' => 'delivery',
+                        'for_internal' => true,
+                    ], $lines['lines']),
+                ], $asker);
+                // Bought on an approved purchase: approved at once; the store hands it out.
+                $checkout = app(SubmitCheckoutRequest::class)->handle($checkout, $asker);
+                foreach ($checkout->items()->orderBy('id')->get() as $item) {
+                    app(FulfillCheckoutItem::class)->handle($item, $item->remaining(), $this->admin());
+                }
+                if ($received) {
+                    app(ConfirmCheckoutReceipt::class)->handle($checkout->fresh(), $asker);
+                }
             }
         }
 

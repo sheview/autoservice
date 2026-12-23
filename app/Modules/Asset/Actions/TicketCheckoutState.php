@@ -4,14 +4,16 @@ namespace App\Modules\Asset\Actions;
 
 use App\Modules\Asset\Models\CheckoutItem;
 use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Inventory\Actions\TicketsAwaitingPurchases;
 use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\Support\ItemPurpose;
+use App\Modules\Platform\Support\Modules;
 use Illuminate\Support\Collection;
 
 /**
  * Where the issue/loan requests of some tickets stand (for the Service module), per ticket that has any:
  *   ready     every request for it (sent, not a draft) is finished, and at least one was closed: what
- *             it needed has come — the ticket can be closed
+ *             it needed has come, bought or not — the ticket can be closed
  *   delivery  everything handed out for it went to deliver work or as a project spare (no repair):
  *             nothing left to do once it has arrived
  *   requests  the numbers of its closed requests, receivers the names of who received the things
@@ -41,7 +43,11 @@ class TicketCheckoutState
             ->get();
 
         // Asked of another company of the group and not finished there: not ready either.
-        $elsewhere = app(SharedRequests::class)->unfinishedTickets($ticketIds);
+        $waiting = app(SharedRequests::class)->unfinishedTickets($ticketIds);
+        // Nor while something is still to be bought or taken out of what was bought.
+        if (app(Modules::class)->enabled('inventory')) {
+            $waiting = [...$waiting, ...app(TicketsAwaitingPurchases::class)->handle($ticketIds)];
+        }
 
         $state = [];
         foreach ($ticketIds as $ticketId) {
@@ -57,7 +63,7 @@ class TicketCheckoutState
             $given = $lines->filter(fn (CheckoutItem $item) => $item->qty_fulfilled > 0);
 
             $state[$ticketId] = [
-                'ready' => $closed->isNotEmpty() && ! in_array($ticketId, $elsewhere, true) && $mine->every(fn (CheckoutRequest $request) => in_array($request->status, self::FINISHED, true)),
+                'ready' => $closed->isNotEmpty() && ! in_array($ticketId, $waiting, true) && $mine->every(fn (CheckoutRequest $request) => in_array($request->status, self::FINISHED, true)),
                 'delivery' => $given->isNotEmpty() && $given->every(fn (CheckoutItem $item) => in_array($item->purpose, self::DELIVERY_PURPOSES, true)),
                 'requests' => $closed->pluck('request_no')->sort()->values()->all(),
                 'receivers' => $given->flatMap(fn (CheckoutItem $item) => $item->fulfillments->pluck('received_by_name'))

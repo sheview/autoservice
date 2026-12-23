@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AuthBrandLayout from '@/layouts/auth/AuthBrandLayout.vue';
 import { t } from '@/lib/i18n';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Eye, EyeOff, KeyRound, LoaderCircle, Lock, Mail, Search, ShieldCheck } from 'lucide-vue-next';
+import { Eye, EyeOff, KeyRound, LoaderCircle, Lock, Mail, Search, ShieldCheck, UserPlus } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 defineProps<{
@@ -13,6 +13,8 @@ defineProps<{
     canResetPassword: boolean;
     /** Sign in with Keycloak is set up (Identity\Support\Sso). */
     sso?: boolean;
+    /** People may ask for an account themselves (Identity\Support\Signup). */
+    signup?: boolean;
 }>();
 
 const form = useForm({
@@ -112,6 +114,15 @@ const submit = () => {
                     {{ t('auth.login_button') }}
                 </button>
             </form>
+
+            <Link
+                v-if="signup"
+                :href="route('identity.signup.show')"
+                class="mt-4 flex items-center justify-center gap-2 text-sm font-semibold text-violet-600 hover:text-violet-700"
+            >
+                <UserPlus class="h-4 w-4" />
+                {{ t('signup.link') }}
+            </Link>
 
             <!-- Track my repair: for customers, no sign-in -->
             <Link

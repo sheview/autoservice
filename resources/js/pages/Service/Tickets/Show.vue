@@ -3,6 +3,8 @@ import AttachmentList, { type Attachment } from '@/components/AttachmentList.vue
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PartsApprovals, { type PartsApproval } from '@/components/PartsApprovals.vue';
+import PendingGoodsList from '@/components/PendingGoodsList.vue';
+import PurchaseStatusBadge from '@/components/PurchaseStatusBadge.vue';
 import RequestStatusBadge from '@/components/RequestStatusBadge.vue';
 import SharedRequestList, { type SharedRequestRow } from '@/components/SharedRequestList.vue';
 import SlaBadge from '@/components/SlaBadge.vue';
@@ -13,6 +15,7 @@ import TicketAppointment from '@/components/TicketAppointment.vue';
 import TicketFieldLinks from '@/components/TicketFieldLinks.vue';
 import TicketForwardPanel, { type TicketForwards } from '@/components/TicketForwardPanel.vue';
 import TicketIpPanel from '@/components/TicketIpPanel.vue';
+import TicketItemFinder from '@/components/TicketItemFinder.vue';
 import TicketPhotos from '@/components/TicketPhotos.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketReviewPanel from '@/components/TicketReviewPanel.vue';
@@ -24,8 +27,9 @@ import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import type { CheckoutRequestRow } from '@/types/checkout';
+import type { PendingGoods, TicketPurchaseRow } from '@/types/purchase';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CircleCheck, PackagePlus, Printer, Smartphone } from 'lucide-vue-next';
+import { CircleCheck, PackagePlus, PauseCircle, Printer, Smartphone } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 interface TicketDetail {
@@ -135,6 +139,23 @@ const props = defineProps<{
     // approval before stock moves (a new one: the "issue/loan" button on top, checkoutUrl).
     // A new issue/loan request for this job, filled in from it (null: the user may not ask).
     checkoutUrl: string | null;
+    // To buy what is not in stock, for this job (null: the user may not ask).
+    purchaseUrl: string | null;
+    // The purchase requests of the job, and what it still waits for (asked, bought, not handed out).
+    purchases: TicketPurchaseRow[];
+    pendingGoods: PendingGoods[];
+    // Bought and in stock, here (purchase) or at the central purchaser of the group (link).
+    purchasesToCollect: {
+        purchase: number | null;
+        link: number | null;
+        company: string | null;
+        pr_no: string;
+        item_name: string;
+        unit: string;
+        qty: number;
+        for_ticket: boolean;
+        customer_name: string | null;
+    }[];
     parts: { items: TicketPart[]; requests: CheckoutRequestRow[]; canReturn: boolean } | null;
     // Links for working without an account; null = the user may not manage them.
     fieldLinks: InstanceType<typeof TicketFieldLinks>['$props']['links'] | null;
@@ -212,9 +233,22 @@ const press = (action: string) => {
         move.comment = '';
         return;
     }
+    // Closing with something still to come: said first (what is not used stays in stock).
+    if (action === 'resolve' && props.pendingGoods.length) {
+        const list = props.pendingGoods.map((row) => `• ${row.item} (${t(`pending_goods.steps.${row.step}`)})`).join('\n');
+        if (!window.confirm(`${t('pending_goods.close_confirm')}\n\n${list}`)) return;
+    }
     move.action = action;
     move.comment = '';
     move.post(route('service.tickets.move', props.ticket.ulid), { preserveScroll: true });
+};
+
+// On hold until the goods come: the SLA clock stops, with what is waited for as the reason.
+const holdForGoods = () => {
+    move.action = 'hold';
+    const goods = props.pendingGoods.map((row) => [row.item, row.no].filter(Boolean).join(' ')).join(', ');
+    move.comment = t('pending_goods.hold_reason', { goods }).slice(0, 5000);
+    move.post(route('service.tickets.move', props.ticket.ulid), { preserveScroll: true, onSuccess: () => move.reset() });
 };
 
 const lowScore = computed(() => move.score !== null && move.score <= 2);
@@ -329,6 +363,18 @@ const returnPieces = (part: TicketPart) =>
         { part_id: part.part_id, quantity: returnUnits.value.length, unit_ids: returnUnits.value },
         { preserveScroll: true, onSuccess: () => ((returning.value = null), (returnUnits.value = [])) },
     );
+
+// --- what was bought and is in stock: one press opens the issue request ---------
+const collecting = ref(false);
+const collectPurchase = (row: (typeof props.purchasesToCollect)[number]) => {
+    // Bought for no ticket in particular: make sure it is for this one.
+    if (!row.for_ticket && !window.confirm(t('ticket_parts.purchase_confirm', { no: row.pr_no, name: row.item_name }))) return;
+    router.post(
+        route('service.tickets.purchases.collect', props.ticket.ulid),
+        { purchase: row.purchase, link: row.link },
+        { preserveScroll: true, onStart: () => (collecting.value = true), onFinish: () => (collecting.value = false) },
+    );
+};
 
 const returnPart = (part: TicketPart) => {
     if (part.track_serial) {
@@ -447,6 +493,22 @@ const stepBar = computed(() => {
                 {{ page.props.flash.success }}
             </p>
             <InputError :message="move.errors.action ?? move.errors.comment" />
+
+            <!-- Still waiting for goods: the job may be put on hold meanwhile -->
+            <div
+                v-if="pendingGoods.length"
+                class="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            >
+                <div class="min-w-0 flex-1 space-y-1">
+                    <h3 class="text-sm font-semibold">{{ t('pending_goods.title') }}</h3>
+                    <PendingGoodsList :goods="pendingGoods" />
+                    <p v-if="actions.includes('hold')" class="text-xs opacity-80">{{ t('pending_goods.hold_hint') }}</p>
+                </div>
+                <Button v-if="actions.includes('hold')" size="sm" variant="outline" :disabled="move.processing" @click="holdForGoods">
+                    <PauseCircle class="size-4" />
+                    {{ t('pending_goods.hold') }}
+                </Button>
+            </div>
 
             <!-- Workflow -->
             <div
@@ -667,6 +729,52 @@ const stepBar = computed(() => {
                         images
                         :upload-url="can.comment ? route('service.tickets.attachments.store', ticket.ulid) : null"
                     />
+
+                    <!-- Bought for the job and in stock: taken out with one press -->
+                    <section
+                        v-if="purchasesToCollect.length"
+                        id="collect"
+                        class="space-y-2 rounded-md border border-green-300 bg-green-50 p-4 dark:border-green-900 dark:bg-green-950"
+                    >
+                        <div>
+                            <h3 class="text-sm font-semibold">{{ t('ticket_parts.purchases_title') }}</h3>
+                            <p class="text-xs text-muted-foreground">{{ t('ticket_parts.purchases_hint') }}</p>
+                        </div>
+                        <ul class="divide-y text-sm">
+                            <li v-for="row in purchasesToCollect" :key="`${row.link}-${row.purchase}`" class="flex flex-wrap items-center gap-2 py-2">
+                                <div class="min-w-0 flex-1">
+                                    {{ row.item_name }} × {{ row.qty }} {{ row.unit }}
+                                    <div class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                        <span class="font-mono">{{ row.pr_no }}</span>
+                                        <span v-if="row.company">{{ t('ticket_parts.purchase_company', { company: row.company }) }}</span>
+                                        <span v-if="row.customer_name">{{ row.customer_name }}</span>
+                                        <span v-if="!row.for_ticket" class="text-amber-700 dark:text-amber-300">{{
+                                            t('ticket_parts.purchase_no_ticket')
+                                        }}</span>
+                                    </div>
+                                </div>
+                                <Button size="sm" :disabled="collecting" @click="collectPurchase(row)">{{ t('ticket_parts.collect') }}</Button>
+                            </li>
+                        </ul>
+                        <InputError :message="(page.props.errors as Record<string, string>).purchase" />
+                    </section>
+
+                    <!-- What the job needs: from stock, or to be bought -->
+                    <TicketItemFinder v-if="checkoutUrl" :checkout-url="checkoutUrl" :purchase-url="purchaseUrl" />
+
+                    <section v-if="purchases.length" class="space-y-2">
+                        <h3 class="text-sm font-semibold">{{ t('ticket_parts.asked_title') }}</h3>
+                        <ul class="divide-y rounded-md border text-sm">
+                            <li v-for="row in purchases" :key="row.pr_no" class="flex flex-wrap items-center gap-2 px-3 py-2">
+                                <Link v-if="row.url" :href="row.url" class="font-mono text-xs text-primary underline-offset-4 hover:underline">{{
+                                    row.pr_no
+                                }}</Link>
+                                <span v-else class="font-mono text-xs text-muted-foreground">{{ row.pr_no }}</span>
+                                <span class="min-w-0 flex-1">{{ row.item_name }} × {{ row.quantity }} {{ row.unit }}</span>
+                                <PurchaseStatusBadge :status="row.status" />
+                            </li>
+                        </ul>
+                    </section>
 
                     <section v-if="parts" class="space-y-3">
                         <h3 class="text-sm font-semibold">{{ t('ticket_parts.title') }}</h3>

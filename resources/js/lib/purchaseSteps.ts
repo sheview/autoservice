@@ -32,10 +32,11 @@ export function purchaseSteps(
         received: 3,
         registered: 4,
         issued: 4,
+        completed: 4,
         rejected: 1,
         cancelled: r.ordered_at ? 3 : r.decided_at ? 2 : 1,
     };
-    const done = r.status === 'issued' || (endsInStock && r.status === 'registered');
+    const done = r.status === 'issued' || r.status === 'completed' || (endsInStock && r.status === 'registered');
     const state = done ? 'done' : r.status === 'rejected' || r.status === 'cancelled' ? 'cancelled' : 'active';
 
     return { steps, current: Math.min(current[r.status], steps.length - 1), state };

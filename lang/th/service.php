@@ -40,6 +40,12 @@ return [
     ],
 
     // Offered as buttons under a ticket's device fields (DeviceSuggestions), after the company's own.
+    'purchases' => [
+        'arrived_note' => 'ของที่ขอซื้อเข้าสต๊อกแล้ว: :item (:no) กดเบิกจากใบงานนี้ได้เลย',
+        'arrived_note_at' => 'ของที่ขอซื้อเข้าสต๊อกของ :company แล้ว: :item (:no) กดเบิกจากใบงานนี้ได้เลย',
+        'collected' => 'เปิดใบเบิก :no แล้ว ไปรับของที่คลังได้เลย',
+        'collected_from' => 'เปิดใบเบิก :no ที่ :company แล้ว ไปรับของที่คลังได้เลย',
+    ],
     'device_picks' => [
         'names' => [
             'คอมพิวเตอร์ตั้งโต๊ะ', 'โน้ตบุ๊ก', 'Printer', 'จอภาพ', 'UPS', 'Switch', 'Router',
@@ -66,6 +72,14 @@ return [
         'resolved' => [
             'subject' => '[:no] ปิดงานแล้ว',
             'line' => 'ช่างแก้ไขเสร็จและปิดงานเรียบร้อยแล้ว',
+        ],
+        'goods_arrived' => [
+            'subject' => '[:no] ของมาแล้ว พร้อมเบิก: :item',
+            'line' => 'ของที่ขอซื้อเข้าสต๊อกแล้ว: :item (:no)',
+            'line_at' => 'ของที่ขอซื้อเข้าสต๊อกของ :company แล้ว: :item (:no)',
+            'collect' => 'เปิดใบงานแล้วกดปุ่ม "เบิก" ได้เลย ไม่ต้องกรอกซ้ำและไม่ต้องขออนุมัติใหม่',
+            'no_ticket' => 'กดเบิกได้จากหน้าใบงานที่จะใช้ของ',
+            'open' => 'ดูรายละเอียด',
         ],
         'response_breached' => [
             'subject' => '[:no] เกินเวลาตอบสนองตาม SLA',

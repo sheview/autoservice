@@ -86,6 +86,14 @@ class LinkedAccounts
         return $user !== null && Tenant::whereKey($user->tenant_id)->where('is_platform', false)->exists() ? $user : null;
     }
 
+    /** The account with this e-mail in any company, deleted ones too (their e-mail stays taken). */
+    public function findByEmail(string $email): ?User
+    {
+        return IdentityLookup::run(fn () => $this->users()->withTrashed()
+            ->whereRaw('lower(email) = ?', [mb_strtolower(trim($email))])
+            ->first());
+    }
+
     /** E-mail of a main account by id (shown on the linked row in its company). */
     public function emailOf(int $userId): ?string
     {

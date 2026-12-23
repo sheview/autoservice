@@ -4,10 +4,12 @@ namespace App\Modules\Service;
 
 use App\Modules\Asset\Events\CheckoutRequestClosed;
 use App\Modules\Contract\Events\ContractTermsChanged;
+use App\Modules\Inventory\Events\PurchaseStocked;
 use App\Modules\Service\Console\AnonymizeReportersCommand;
 use App\Modules\Service\Console\NotifySlaBreachesCommand;
 use App\Modules\Service\Listeners\RefreshContractTicketSla;
 use App\Modules\Service\Listeners\ResolveDeliveredTickets;
+use App\Modules\Service\Listeners\TellPurchaseArrived;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TrackingToken;
 use Illuminate\Console\Scheduling\Schedule;
@@ -26,6 +28,8 @@ class ServiceServiceProvider extends ServiceProvider
 
         // A ticket only for deliveries is done once its issue/loan requests are.
         Event::listen(CheckoutRequestClosed::class, ResolveDeliveredTickets::class);
+        // Bought goods in stock: whoever asked and the technician are told.
+        Event::listen(PurchaseStocked::class, TellPurchaseArrived::class);
         // Open tickets follow their contract's SLA when it is changed.
         Event::listen(ContractTermsChanged::class, RefreshContractTicketSla::class);
 

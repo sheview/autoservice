@@ -12,5 +12,11 @@ class TicketStatusChanged
 {
     use Dispatchable;
 
-    public function __construct(public Ticket $ticket, public string $from, public ?string $actorName) {}
+    public function __construct(public Ticket $ticket, public string $from, public ?string $actorName, public ?int $actorId = null) {}
+
+    /** The job was just closed. */
+    public function closed(): bool
+    {
+        return $this->ticket->status === Ticket::STATUS_CLOSED && $this->from !== Ticket::STATUS_CLOSED;
+    }
 }

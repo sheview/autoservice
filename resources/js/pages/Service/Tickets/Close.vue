@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
+import PendingGoodsList from '@/components/PendingGoodsList.vue';
 import SignaturePad from '@/components/SignaturePad.vue';
 import StarRating from '@/components/StarRating.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { SharedData } from '@/types';
+import type { PendingGoods } from '@/types/purchase';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Camera, Check, MapPin, Minus, Plus, Printer, Search, Trash2 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -42,6 +44,8 @@ const props = defineProps<{
         warranty_checked: boolean;
         closable: boolean;
     };
+    // Asked for or bought, not here yet.
+    pendingGoods: PendingGoods[];
     presets: { symptom: string[]; solution: string[] };
     // Parts go on an issue request sent for approval (stock moves when it is handed out).
     canRequestParts: boolean;
@@ -237,6 +241,19 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                 <Link :href="route('service.tickets.show', ticket.ulid)" class="font-semibold underline">{{ t('close.back') }}</Link>
             </p>
             <InputError :message="errors.ticket" />
+
+            <!-- Not all here yet: closing anyway has to be meant -->
+            <section
+                v-if="pendingGoods.length"
+                class="space-y-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            >
+                <h2 class="font-semibold">{{ t('pending_goods.title') }}</h2>
+                <PendingGoodsList :goods="pendingGoods" />
+                <label class="flex min-h-11 items-center gap-3 text-sm font-medium">
+                    <input type="checkbox" required class="size-5 rounded border-input" />
+                    {{ t('pending_goods.close_anyway') }}
+                </label>
+            </section>
 
             <!-- 1. What was wrong, what fixed it -->
             <section class="space-y-4">

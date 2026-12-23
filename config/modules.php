@@ -96,6 +96,7 @@ return [
         // Settings: one sidebar entry ("ตั้งค่าบริษัท", nav_sets.settings), the pages as tabs
         // (ผู้ใช้และสิทธิ์ / บริษัท / งานบริการ / ระบบ) and sub-tabs.
         ['group' => 'settings', 'tab' => 'settings.users', 'title' => 'nav.users', 'route' => 'identity.users.index', 'icon' => 'users', 'permission' => 'users.view'],
+        ['group' => 'settings', 'tab' => 'settings.users', 'title' => 'nav.account_requests', 'route' => 'identity.account-requests.index', 'icon' => 'user-check', 'permission' => 'users.manage', 'staff' => true, 'company' => true],
         ['group' => 'settings', 'tab' => 'settings.users', 'title' => 'nav.roles', 'route' => 'identity.roles.index', 'icon' => 'shield-check', 'permission' => 'roles.manage'],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.company', 'route' => 'tenancy.company.edit', 'icon' => 'building', 'permission' => 'company.view', 'company' => true],
         ['group' => 'settings', 'tab' => 'settings.company', 'title' => 'nav.branches', 'route' => 'tenancy.branches.index', 'icon' => 'map-pin', 'permission' => 'branches.view', 'company' => true],

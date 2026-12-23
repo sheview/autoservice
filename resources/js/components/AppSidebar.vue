@@ -132,13 +132,17 @@ const mainNavItems = computed<NavItem[]>(() => {
             ? item
             : (shown.find((entry) => entry.pinned && entry.tab === item.tab) ?? shown.find((entry) => !entry.pinned && setOf(entry) === setOf(item)));
 
+    // The numbers of all pages behind one entry, together (undefined = none).
+    const setCount = (set: string | null) =>
+        navigation.filter((item) => setOf(item) === set && !item.pinned).reduce((sum, item) => sum + (counts.value[item.href] ?? 0), 0) || undefined;
+
     return shown.map((item) => {
         const set = setOf(item);
         const also = set ? navigation.filter((other) => setOf(other) === set && owner(other) === item).map((other) => other.href) : [];
         const pages = set ? navigation.filter((other) => setOf(other) === set).length : 0;
         const named = set && !item.pinned && pages > 1 ? t(`nav_sets.${set}`) : '';
         return named && named !== `nav_sets.${set}`
-            ? { title: named, href: item.href, icon: Settings, group: item.group, also }
+            ? { title: named, href: item.href, icon: Settings, group: item.group, also, badge: setCount(set) }
             : {
                   title: item.title,
                   href: item.href,

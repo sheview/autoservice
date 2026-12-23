@@ -11,12 +11,13 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * An issue/loan request of the current company made by a person of another company, through a
- * share (Platform\CrossTenant). It goes straight to the approver: never approved on its own,
- * whatever the auto-approve limit. The person has no account here, so they are named, not linked.
+ * share (Platform\CrossTenant). It goes straight to the approver, whatever the auto-approve limit;
+ * only what was bought for them on a purchase approved here (SharedPurchases::collect) needs no
+ * second approval. The person has no account here, so they are named, not linked.
  */
 class OpenOutsideCheckoutRequest
 {
-    public function __construct(private SaveCheckoutRequest $saveRequest) {}
+    public function __construct(private SaveCheckoutRequest $saveRequest, private SubmitCheckoutRequest $submit) {}
 
     /**
      * @param  string  $requester  e.g. "Somchai (Company A)"
@@ -44,7 +45,9 @@ class OpenOutsideCheckoutRequest
             ], null, $requester);
 
             $request->update(['status' => CheckoutRequest::STATUS_PENDING, 'submitted_at' => now()]);
-            RequestAlert::send('checkout_requested', $request, $requester);
+            if (! $this->submit->approveIfBought($request)) {
+                RequestAlert::send('checkout_requested', $request, $requester);
+            }
 
             return $request;
         });

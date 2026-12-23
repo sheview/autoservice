@@ -2,13 +2,16 @@
 
 use App\Modules\Asset\Models\Asset;
 use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Document\Support\PhotoSlots;
 use App\Modules\Inventory\Models\Part;
 use App\Modules\Inventory\Models\PurchaseReceipt;
 use App\Modules\Inventory\Models\PurchaseRequest;
 use App\Modules\Platform\Actions\SaveAlertSettings;
 use App\Modules\Platform\Jobs\DeliverAlert;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -19,6 +22,7 @@ use Inertia\Testing\AssertableInertia as Assert;
  */
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->travelTo('2026-10-01 10:00');
     $this->admin = userWithRole('admin_company', ['name' => 'Admin Boss']);
     $this->buyer = userWithRole('purchasing', ['name' => 'Buyer Ploy']);
@@ -376,4 +380,66 @@ it('takes out what was bought for a ticket on that ticket, with no job sheet ask
         'checkout_type' => 'issue', 'purchase_request_id' => $pr->id, 'ticket_id' => $ticket->id,
     ]]])->assertSessionHasNoErrors();
     expect(CheckoutRequest::sole()->only(['status', 'auto_approved']))->toBe(['status' => 'approved', 'auto_approved' => true]);
+});
+
+it('puts the photos the buyer took on every asset received, and records nothing while serials are missing', function () {
+    $pr = ($this->approved)(['quantity' => 2]);
+    $photos = fn () => [UploadedFile::fake()->image('front.jpg', 40, 40), UploadedFile::fake()->image('label.jpg', 40, 40)];
+    $this->actingAs($this->buyer)->get("/purchase-requests/{$pr->ulid}")->assertInertia(fn (Assert $page) => $page
+        ->where('register.categories.0.requires_serial', true)
+        ->where('register.partPhotos', true));
+
+    ($this->receive)($pr, ['quantity' => 2, 'photos' => $photos()])->assertSessionHasErrors('category_id');
+    expect(PurchaseReceipt::count())->toBe(0)->and(Asset::count())->toBe(0);
+
+    ($this->receive)($pr, ['quantity' => 2, 'serials' => "S1\nS2", 'photos' => $photos()])->assertSessionHasNoErrors();
+    $assets = Asset::orderBy('id')->get();
+    expect($assets)->toHaveCount(2);
+    foreach ($assets as $asset) {
+        expect(PhotoSlots::find($asset, 0)->name)->toBe('front')
+            ->and(PhotoSlots::find($asset, 1)->name)->toBe('label')
+            ->and(PhotoSlots::find($asset, 2))->toBeNull();
+        $this->get("/assets/{$asset->ulid}/photos/0")->assertOk();
+    }
+    $other = userWithRole('admin_company', [], createTenant('other'));
+    $this->actingAs($other)->get("/assets/{$assets[0]->ulid}/photos/0")->assertNotFound();
+});
+
+it('fills only the empty photo slots of a part, for whoever may edit parts', function () {
+    $pr = ($this->approved)(['item_name' => 'SSD 1TB', 'quantity' => 3, 'item_kind' => 'part', 'asset_category_id' => null]);
+    $take = fn (string ...$names) => ($this->receive)($pr, ['quantity' => 1, 'photos' => array_map(fn ($name) => UploadedFile::fake()->image("{$name}.jpg", 40, 40), $names)]);
+    $names = fn () => collect(range(0, 3))->map(fn (int $slot) => PhotoSlots::find(Part::where('name', 'SSD 1TB')->sole(), $slot)?->name)->all();
+
+    $take('a', 'b', 'c', 'd', 'e')->assertSessionHasErrors('photos');
+    $take('a', 'b', 'c')->assertSessionHasNoErrors();
+    expect($names())->toBe(['a', 'b', 'c', null]);
+    $take('d', 'e')->assertSessionHasNoErrors();
+    expect($names())->toBe(['a', 'b', 'c', 'd']);
+
+    ($this->receive)($pr, ['quantity' => 1, 'photos' => [UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')]])->assertSessionHasErrors('photos.0');
+    expect(Part::where('name', 'SSD 1TB')->sole()->qty_on_hand)->toBe(2);
+});
+
+it('leaves the photos of a part alone when the receiver may not edit parts', function () {
+    $this->buyer->roles->first()->revokePermissionTo('parts.update');
+    $pr = ($this->approved)(['item_name' => 'SSD 1TB', 'quantity' => 1, 'item_kind' => 'part', 'asset_category_id' => null]);
+
+    ($this->receive)($pr, ['quantity' => 1, 'photos' => [UploadedFile::fake()->image('a.jpg', 40, 40)]])->assertSessionHasNoErrors();
+    $part = Part::where('name', 'SSD 1TB')->sole();
+    expect($part->qty_on_hand)->toBe(1)->and(PhotoSlots::find($part, 0))->toBeNull();
+});
+
+it('takes the serials and photos when an earlier delivery is put into the system', function () {
+    $pr = ($this->approved)(['quantity' => 2]);
+    $receipt = $pr->receipts()->create(['quantity' => 2, 'received_by_name' => 'Old', 'received_at' => now()]);
+    $pr->update(['qty_received' => 2, 'status' => 'received']);
+    $register = fn (array $data) => $this->actingAs($this->buyer)->post("/purchase-requests/{$pr->ulid}/receipts/{$receipt->id}/register",
+        ['as' => 'asset', 'category_id' => $this->notebooks->id, ...$data]);
+
+    $register([])->assertSessionHasErrors('category_id');
+    $register(['serials' => ['S1', 'S2', 'S3']])->assertSessionHasErrors('serials');
+    $register(['serials' => ['S1', 'S2'], 'photos' => [UploadedFile::fake()->image('front.jpg', 40, 40)]])->assertSessionHasNoErrors();
+    expect($receipt->fresh()->serials)->toBe(['S1', 'S2'])
+        ->and($pr->fresh()->status)->toBe('registered')
+        ->and(Asset::get()->map(fn (Asset $asset) => PhotoSlots::find($asset, 0)?->name)->all())->toBe(['front', 'front']);
 });

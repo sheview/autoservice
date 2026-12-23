@@ -84,14 +84,16 @@ class FulfillCheckoutItem
             };
             $item->save();
 
+            if ($item->purchase_request_id !== null) {
+                // Bought for this line: the purchase request counts it as handed out (before the
+                // request may close below, which completes the purchase).
+                PurchasedItemHandedOut::dispatch((int) $item->purchase_request_id, $qty, $actor->id);
+            }
+
             CheckoutStatus::refresh($request);
             if (CheckoutStatus::settled($request)) {
                 // The last line handed out and nothing lent: nothing is left to do, so it is closed.
                 $this->close->handle($request, $actor);
-            }
-            if ($item->purchase_request_id !== null) {
-                // Bought for this line: the purchase request counts it as handed out.
-                PurchasedItemHandedOut::dispatch((int) $item->purchase_request_id, $qty, $actor->id);
             }
 
             activity()->performedOn($request)->causedBy($actor)->event('checkout_item_fulfilled')

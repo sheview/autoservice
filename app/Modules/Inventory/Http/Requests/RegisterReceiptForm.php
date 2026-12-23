@@ -2,6 +2,7 @@
 
 namespace App\Modules\Inventory\Http\Requests;
 
+use App\Modules\Inventory\Http\Requests\Concerns\ReadsReceivedGoods;
 use App\Modules\Inventory\Models\Part;
 use App\Modules\Inventory\Models\PurchaseReceipt;
 use App\Modules\Inventory\Models\PurchaseRequest;
@@ -13,9 +14,14 @@ use Illuminate\Validation\Rule;
 /**
  * What a delivery becomes: an asset (in a category, at a place) for whoever may add assets, or
  * stock of a part (an existing one, or a new one, its code typed or made up) for whoever records stock.
+ * Serial numbers not read when it came may be given now, and photos.
  */
 class RegisterReceiptForm extends FormRequest
 {
+    use ReadsReceivedGoods;
+
+    public const MAX_SERIALS = ReceivePurchaseForm::MAX_SERIALS;
+
     public function authorize(): bool
     {
         $request = $this->route('purchase_request');
@@ -49,22 +55,13 @@ class RegisterReceiptForm extends FormRequest
                     }
                 }],
             'track_serial' => ['nullable', 'boolean'],
+            ...$this->goodsRules(),
         ];
     }
 
-    /** track_serial of a new part: only whoever holds parts.serials decides it. */
+    /** @return array<string, mixed> for RegisterPurchaseReceipt */
     public function registerData(): array
     {
-        $data = $this->validated();
-        if (! $this->user()->can('parts.serials')) {
-            unset($data['track_serial']);
-        }
-
-        return $data;
-    }
-
-    public function attributes(): array
-    {
-        return __('inventory.purchase_requests.fields');
+        return $this->allowed($this->validated(), $this->input('as') === PurchaseReceipt::AS_PART);
     }
 }

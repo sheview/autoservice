@@ -32,7 +32,7 @@ class SharedRequests
      * A purchase in these is done with: all of it in the purchaser's stock (the asker then asks for
      * it there like for any of its stock, a request of its own), or not bought.
      */
-    public const PURCHASE_FINISHED = [PurchaseRequest::STATUS_REGISTERED, PurchaseRequest::STATUS_ISSUED, PurchaseRequest::STATUS_REJECTED, PurchaseRequest::STATUS_CANCELLED];
+    public const PURCHASE_FINISHED = [PurchaseRequest::STATUS_REGISTERED, PurchaseRequest::STATUS_ISSUED, PurchaseRequest::STATUS_COMPLETED, PurchaseRequest::STATUS_REJECTED, PurchaseRequest::STATUS_CANCELLED];
 
     public function __construct(
         private ShareGateway $gateway,

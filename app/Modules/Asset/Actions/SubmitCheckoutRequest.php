@@ -46,17 +46,7 @@ class SubmitCheckoutRequest
                 ->log('ส่งใบเบิก/ยืม '.$request->request_no);
 
             if ($this->autoApproves($request)) {
-                $request->items()->update(['status' => CheckoutItem::STATUS_APPROVED, 'qty_approved' => DB::raw('qty_requested')]);
-                $request->update([
-                    'status' => CheckoutRequest::STATUS_APPROVED,
-                    'approved_at' => now(),
-                    'approved_by_name' => __('asset.requests.auto_approved'),
-                    'auto_approved' => true,
-                ]);
-                CheckoutStatus::refresh($request);
-                RequestAlert::send('checkout_approved', $request, __('asset.requests.auto_approved'));
-
-                return $request->refresh();
+                return $this->approve($request);
             }
 
             RequestAlert::send('checkout_requested', $request, $actor->name);
@@ -65,10 +55,39 @@ class SubmitCheckoutRequest
         });
     }
 
-    /** Every line bought on an approved purchase, or a part priced and worth at most the limit. */
-    private function autoApproves(CheckoutRequest $request): bool
+    /**
+     * Approves a request another company sent (OpenOutsideCheckoutRequest) when every line hands
+     * out what an approved purchase bought; whatever its worth, anything else waits for an approver.
+     */
+    public function approveIfBought(CheckoutRequest $request): bool
     {
-        $limit = CheckoutRules::autoApproveLimit($this->context->tenant());
+        if ($request->items()->whereNull('purchase_request_id')->exists() || ! $this->autoApproves($request, boughtOnly: true)) {
+            return false;
+        }
+        $this->approve($request);
+
+        return true;
+    }
+
+    private function approve(CheckoutRequest $request): CheckoutRequest
+    {
+        $request->items()->update(['status' => CheckoutItem::STATUS_APPROVED, 'qty_approved' => DB::raw('qty_requested')]);
+        $request->update([
+            'status' => CheckoutRequest::STATUS_APPROVED,
+            'approved_at' => now(),
+            'approved_by_name' => __('asset.requests.auto_approved'),
+            'auto_approved' => true,
+        ]);
+        CheckoutStatus::refresh($request);
+        RequestAlert::send('checkout_approved', $request, __('asset.requests.auto_approved'));
+
+        return $request->refresh();
+    }
+
+    /** Every line bought on an approved purchase, or a part priced and worth at most the limit. */
+    private function autoApproves(CheckoutRequest $request, bool $boughtOnly = false): bool
+    {
+        $limit = $boughtOnly ? null : CheckoutRules::autoApproveLimit($this->context->tenant());
         $items = $request->items()->get();
         if ($items->isEmpty()) {
             return false;

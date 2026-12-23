@@ -3,6 +3,7 @@
 namespace App\Modules\Inventory\Actions;
 
 use App\Modules\Asset\Actions\FreeAssetUnits;
+use App\Modules\Asset\Actions\PurchaseQuantitiesRequested;
 use App\Modules\Identity\Models\User;
 use App\Modules\Inventory\Models\Part;
 use App\Modules\Inventory\Models\PartUnit;
@@ -14,7 +15,7 @@ use App\Modules\Platform\Support\Modules;
 /**
  * What a purchase request brought into the system and is not handed out yet, for starting an
  * issue/loan request with it (Asset module): the assets and parts its receipts were registered
- * as, each with the quantity still to hand out. Null when there is nothing (or the user may not
+ * as, each with the quantity still to hand out and not asked for on another request. Null when there is nothing (or the user may not
  * see the request).
  */
 class PurchaseIssueLines
@@ -32,6 +33,20 @@ class PurchaseIssueLines
             return null;
         }
 
+        return [
+            ...$request->only(['id', 'ulid', 'pr_no', 'requested_by', 'contract_id', 'checkout_request_id',
+                'ticket_id', 'purpose', 'purpose_other', 'for_internal', 'customer_name', 'replaced_serial']),
+            'lines' => $this->lines($request),
+        ];
+    }
+
+    /**
+     * The lines alone, whoever asks (the caller checks who may).
+     *
+     * @return list<array{item_type: string, id: int, qty: int, unit_ids?: list<int>}>
+     */
+    public function lines(PurchaseRequest $request): array
+    {
         $units = $request->receipts()->with('assets')->whereNotNull('registered_at')->get()
             ->flatMap(fn (PurchaseReceipt $receipt) => $receipt->registered_as === PurchaseReceipt::AS_ASSET
                 ? $receipt->assets->map(fn (PurchaseReceiptAsset $row) => ['item_type' => 'asset', 'id' => (int) $row->asset_id, 'qty' => $row->quantity])
@@ -42,8 +57,10 @@ class PurchaseIssueLines
         $free = app(Modules::class)->enabled('asset')
             ? app(FreeAssetUnits::class)->handle($units->where('item_type', 'asset')->pluck('id')->all())
             : [];
-        $left = $request->qty_registered - $request->qty_issued;
-        $issued = $request->qty_issued;
+        // Asked for on a request already (waiting to be handed out): gone too.
+        $asked = app(Modules::class)->enabled('asset') ? (app(PurchaseQuantitiesRequested::class)->handle([$request->id])[$request->id] ?? 0) : 0;
+        $issued = $request->qty_issued + $asked;
+        $left = $request->qty_registered - $issued;
         $lines = [];
         foreach ($units as $unit) {
             if ($unit['item_type'] === 'asset') {
@@ -71,10 +88,6 @@ class PurchaseIssueLines
             $lines[$i]['unit_ids'] = $ids;
         }
 
-        return [
-            ...$request->only(['id', 'ulid', 'pr_no', 'requested_by', 'contract_id', 'checkout_request_id',
-                'ticket_id', 'purpose', 'purpose_other', 'for_internal', 'customer_name', 'replaced_serial']),
-            'lines' => $lines,
-        ];
+        return $lines;
     }
 }

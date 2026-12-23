@@ -13,6 +13,7 @@ use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Http\Controllers\TicketFieldLinkController;
 use App\Modules\Service\Http\Controllers\TicketPartController;
 use App\Modules\Service\Http\Controllers\TicketPrintController;
+use App\Modules\Service\Http\Controllers\TicketPurchaseController;
 use App\Modules\Service\Http\Controllers\TicketSurveyController;
 use App\Modules\Service\Http\Controllers\TicketViewController;
 use App\Modules\Service\Http\Controllers\TrackController;
@@ -61,6 +62,7 @@ Route::middleware(['auth', 'verified', 'module:service'])->name('service.')->gro
         ->whereNumber('attachment')->name('tickets.attachments.destroy');
 
     Route::middleware('module:inventory')->group(function () {
+        Route::post('tickets/{ticket}/purchases', [TicketPurchaseController::class, 'store'])->name('tickets.purchases.collect');
         Route::post('tickets/{ticket}/parts/return', [TicketPartController::class, 'giveBack'])->name('tickets.parts.return');
     });
 

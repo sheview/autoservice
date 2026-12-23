@@ -11,6 +11,7 @@ const classes: Record<string, string> = {
     received: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200',
     registered: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
     issued: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100',
+    completed: 'bg-green-600 text-white dark:bg-green-700',
     rejected: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
     cancelled: 'bg-muted text-muted-foreground line-through',
 };

@@ -28,7 +28,8 @@ const props = defineProps<{
     maxLinks: number;
     // Projects (MA contracts) an item can be for, with their customer.
     contracts: ItemPurposeContract[];
-    // What each item is for: the purposes, the customers, and (an edit) its ticket and photo.
+    // What each item is for: the purposes, the customers, and its ticket (an edit's, or the one a new
+    // request was opened from) and photo.
     purposes: string[];
     customers: { id: number; name: string }[];
     servicesEnabled: boolean;
@@ -54,17 +55,19 @@ type ExtraItem = {
     about: ItemPurposeValue;
 };
 
-// What the first item is for (the edited request's own, else empty).
+// What the first item is for (the edited request's own, else that of the ticket it was opened from:
+// its customer, its project, and the serial of its device as the unit replaced; else empty).
 const r = props.request;
+const fromTicket = !r && props.ticket !== null;
 const firstAbout = ref<ItemPurposeValue>({
     ...purposeLike(undefined),
-    purpose: r?.purpose ?? '',
+    purpose: r?.purpose ?? (fromTicket && props.purposes.includes('replace') ? 'replace' : ''),
     purpose_other: r?.purpose_other ?? '',
     for_internal: r?.for_internal ?? false,
-    customer_name: r?.customer_name ?? '',
-    contract_id: r?.contract_id ?? null,
+    customer_name: r ? (r.customer_name ?? '') : (props.customers.find((c) => c.id === props.ticket?.customer_id)?.name ?? ''),
+    contract_id: r ? r.contract_id : (props.contracts.find((c) => c.id === props.ticket?.contract_id)?.id ?? null),
     ticket: props.ticket,
-    replaced_serial: r?.replaced_serial ?? '',
+    replaced_serial: r ? (r.replaced_serial ?? '') : (props.ticket?.device_serial ?? ''),
     replaced_photo_url: props.replacedPhotoUrl,
 });
 const ticketsUrl = props.servicesEnabled ? route('inventory.purchase-requests.tickets') : null;
@@ -152,6 +155,8 @@ const submit = () => {
             ? { _method: 'put' }
             : {
                   checkout_request_id,
+                  // Back to the ticket once sent.
+                  from_ticket: fromTicket,
                   extra_items: extra_items.map(({ about, ...item }) => ({
                       ...item,
                       ...aboutData(about),
@@ -192,6 +197,14 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                 <Link :href="route('asset.requests.show', source.ulid)" class="font-mono text-primary underline-offset-4 hover:underline">
                     {{ source.request_no }}
                 </Link>
+            </p>
+
+            <p v-if="fromTicket && ticket" class="mb-4 rounded-md bg-muted/60 px-4 py-2 text-sm">
+                {{ t('purchase_requests.from_ticket') }}
+                <Link :href="route('service.tickets.show', ticket.ulid)" class="font-mono text-primary underline-offset-4 hover:underline">
+                    {{ ticket.ticket_no }}
+                </Link>
+                {{ ticket.title }}
             </p>
 
             <form class="space-y-6" @submit.prevent="submit">

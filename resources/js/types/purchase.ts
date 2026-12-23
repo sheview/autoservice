@@ -9,6 +9,7 @@ export type PurchaseStatus =
     | 'received'
     | 'registered'
     | 'issued'
+    | 'completed'
     | 'rejected'
     | 'cancelled';
 
@@ -85,7 +86,7 @@ export interface PurchaseReceiptRow {
 // A step in the request's history.
 export interface PurchaseEventRow {
     id: number;
-    action: 'create' | 'approve' | 'reject' | 'order' | 'receive' | 'register' | 'issue' | 'cancel';
+    action: 'create' | 'approve' | 'reject' | 'order' | 'receive' | 'register' | 'issue' | 'complete' | 'cancel';
     from_status: PurchaseStatus | null;
     to_status: PurchaseStatus;
     actor_name: string | null;
@@ -103,4 +104,24 @@ export interface PurchaseCheckoutRow {
     printable: boolean;
     delivered: boolean;
     editable: boolean;
+}
+
+// What a job still waits for before it is closed (App\Modules\Service\Actions\TicketPendingGoods).
+export interface PendingGoods {
+    step: 'purchasing' | 'collect' | 'hand_out';
+    no: string | null;
+    item: string;
+    company: string | null;
+}
+
+// A purchase request on the page of its ticket (App\Modules\Inventory\Actions\PurchasesOfTicket).
+export interface TicketPurchaseRow {
+    pr_no: string;
+    item_name: string;
+    quantity: number;
+    unit: string | null;
+    status: PurchaseStatus;
+    needed_by: string | null;
+    to_come: number;
+    url: string | null;
 }

@@ -10,19 +10,23 @@ use App\Modules\Asset\Actions\TicketCheckoutState;
 use App\Modules\Contract\Actions\ContractMilestones;
 use App\Modules\Identity\Actions\RolesWithPermission;
 use App\Modules\Identity\Models\User;
+use App\Modules\Inventory\Actions\PurchasesToCollect;
 use App\Modules\Inventory\Actions\PurchasesToHandle;
 use App\Modules\Maintenance\Actions\MyPmWork;
+use App\Modules\Platform\CrossTenant\SharedPurchases;
 use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Models\PersonalEvent;
 use App\Modules\Service\Models\Ticket;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * A person's "my work": the tickets they are assigned (on their appointment day, else when the
  * fix is due, else when opened), the PM work orders they are given (with how far along), what they borrowed and must give back,
  * the issue/loan requests waiting for a decision (whoever may approve, e.g. purchasing) and, once approved, to hand out (the approver),
  * what they asked of another company of the group (until received) and borrowed there (until given back),
+ * what was bought for their jobs or asked for by them and is in stock, to take out,
  * the purchase requests waiting on them (to approve; to order, receive and register for purchasing), their own appointments, and the days the contracts they may see start and end — on a month calendar, and as a to-do list of what
  * is still open (overdue / today / this week / later); plus the requests they decided on that are finished ("done").
  * Dates are days in the app's time zone (Y-m-d), so the page needs no time zone sums.
@@ -78,6 +82,7 @@ class MyWork
                         ? route('service.tickets.close', $ticket) : null,
                 ];
             });
+        $openIds = $tickets->where('open', true)->map(fn (array $item) => (int) substr($item['key'], strlen('ticket-')))->values()->all();
         // Running ones whose issue/loan requests are all done: only closing them is left ("ready to close").
         $ready = $this->modules->enabled('asset') ? app(TicketCheckoutState::class)->ready($tickets
             ->filter(fn (array $item) => in_array($item['status'], QuickCloseTicket::CLOSABLE, true))
@@ -186,6 +191,9 @@ class MyWork
             ])
             : collect();
 
+        // Bought for their jobs (or asked for by them) and in stock: to take out, on the ticket.
+        $collect = $this->toCollect($user, $openIds);
+
         // Only the owner's: personal events are never read for anyone else.
         $personal = PersonalEvent::query()
             ->where('user_id', $user->id)
@@ -249,7 +257,7 @@ class MyWork
             ])
             : collect();
 
-        $all = $tickets->concat($pm)->concat($toApprove)->concat($shared)->concat($purchases)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
+        $all = $tickets->concat($collect)->concat($pm)->concat($toApprove)->concat($shared)->concat($purchases)->concat($handOuts)->concat($loans)->concat($personal)->concat($contracts);
 
         // Finished requests they decided on: a list of their own, to look back on (not on the calendar).
         $done = $this->modules->enabled('asset')
@@ -278,5 +286,50 @@ class MyWork
                 ->all(),
             'done' => $done->values()->all(),
         ];
+    }
+
+    /**
+     * Goods bought and in stock, here or at the central purchaser: for the user's open tickets, or
+     * asked for by them (not for a job closed since). Leads to the ticket, where one press takes them out.
+     *
+     * @param  list<int>  $ticketIds  the user's open tickets
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function toCollect(User $user, array $ticketIds): Collection
+    {
+        if (! $this->modules->enabled('inventory') || ! $this->modules->enabled('asset')
+            || ! ($user->can('asset-checkouts.request') || $user->can('asset-checkouts.create'))) {
+            return collect();
+        }
+        $goods = collect(app(PurchasesToCollect::class)->handle($user->id, $ticketIds))
+            ->map(fn (array $row) => $row + ['key' => "collect-{$row['id']}", 'company' => null])
+            ->concat(array_map(fn (array $row) => $row + ['key' => "collect-shared-{$row['link']}", 'ulid' => null], app(SharedPurchases::class)->toCollect($user, $ticketIds)));
+        $named = $goods->pluck('ticket_id')->filter()->unique()->values()->all();
+        $open = $named === [] ? collect() : SearchTickets::visibleTo(Ticket::query(), $user)
+            ->whereKey($named)->whereIn('status', Ticket::OPEN_STATUSES)->get(['id', 'ulid', 'ticket_no'])->keyBy('id');
+
+        return $goods->filter(fn (array $row) => $row['ticket_id'] === null || $open->has($row['ticket_id']))
+            ->map(function (array $row) use ($open) {
+                $ticket = $open->get($row['ticket_id']);
+
+                return [
+                    'key' => $row['key'],
+                    'kind' => 'collect',
+                    'title' => trim("{$row['item_name']} × {$row['qty']} {$row['unit']}"),
+                    'date' => $row['received_on'] ?? CarbonImmutable::now(config('app.timezone'))->toDateString(),
+                    'time' => null,
+                    'when' => 'collect',
+                    'status' => null,
+                    'priority' => null,
+                    'open' => true,
+                    'overdue' => false,
+                    'notes' => collect([$row['pr_no'], $ticket?->ticket_no, $row['company']])->filter()->implode(' · '),
+                    'href' => match (true) {
+                        $ticket !== null => route('service.tickets.show', $ticket).'#collect',
+                        $row['ulid'] !== null => route('inventory.purchase-requests.show', $row['ulid']),
+                        default => route('service.tickets.index'),
+                    },
+                ];
+            })->values();
     }
 }

@@ -24,6 +24,7 @@ use App\Modules\Identity\Actions\UsersWithPermission;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
 use App\Modules\Identity\Support\PermissionCatalog;
+use App\Modules\Inventory\Actions\PurchasesOfTicket;
 use App\Modules\Inventory\Actions\TicketParts;
 use App\Modules\Labeling\Actions\QrSvg;
 use App\Modules\Platform\CrossTenant\ForwardedTickets;
@@ -33,10 +34,12 @@ use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Platform\Support\PublicUrl;
 use App\Modules\Service\Actions\DeviceSuggestions;
+use App\Modules\Service\Actions\GoodsToCollect;
 use App\Modules\Service\Actions\OpenTicket;
 use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\QuickCloseTicket;
 use App\Modules\Service\Actions\SearchTickets;
+use App\Modules\Service\Actions\TicketPendingGoods;
 use App\Modules\Service\Actions\UpdateTicket;
 use App\Modules\Service\Http\Requests\OpenTicketRequest;
 use App\Modules\Service\Http\Requests\UpdateTicketRequest;
@@ -323,6 +326,14 @@ class TicketController extends Controller
             'assigneeRoles' => $canAssign && in_array($ticket->status, Ticket::OPEN_STATUSES, true)
                 ? app(RolesWithPermission::class)->handle(self::ASSIGNABLE_PERMISSION)
                 : [],
+            // Bought for the job (or by the user, for no ticket) and in stock: taken out with one press.
+            'purchasesToCollect' => $canRequestParts ? app(GoodsToCollect::class)->handle($ticket->id, $user) : [],
+            // What was asked to be bought for the job, and where it stands.
+            'purchases' => $user->customer_id === null && $this->modules->enabled('inventory') ? app(PurchasesOfTicket::class)->handle($ticket->id, $user) : [],
+            // To buy what is not in stock, for this job.
+            'purchaseUrl' => $canRequestParts && $user->can('purchase-requests.create') ? route('inventory.purchase-requests.create', ['ticket' => $ticket->id]) : null,
+            // What the job still waits for: said before closing it, and the reason to put it on hold.
+            'pendingGoods' => $user->customer_id === null && in_array($ticket->status, Ticket::OPEN_STATUSES, true) ? app(TicketPendingGoods::class)->handle($ticket->id, $user) : [],
             // Spare parts used on the job (Inventory module); null = the user does not see stock.
             // The issue/loan request for the job, filled in from the ticket (the button at the top).
             'checkoutUrl' => $canRequestParts ? route('asset.requests.create', ['ticket' => $ticket->id]) : null,

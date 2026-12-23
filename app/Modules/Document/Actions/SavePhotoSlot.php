@@ -13,12 +13,14 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  */
 class SavePhotoSlot
 {
-    public function handle(HasMedia $model, int $slot, UploadedFile $file): Media
+    /** $keepFile: the same upload goes to other records too, so it is copied instead of moved. */
+    public function handle(HasMedia $model, int $slot, UploadedFile $file, bool $keepFile = false): Media
     {
-        return DB::transaction(function () use ($model, $slot, $file) {
+        return DB::transaction(function () use ($model, $slot, $file, $keepFile) {
             PhotoSlots::find($model, $slot)?->delete();
 
             return $model->addMedia($file)
+                ->preservingOriginal($keepFile)
                 ->usingName(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME))
                 ->withCustomProperties(['slot' => $slot])
                 ->toMediaCollection(PhotoSlots::COLLECTION);

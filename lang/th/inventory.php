@@ -27,6 +27,7 @@ return [
             'part' => 'รับเข้าคลังอะไหล่ :qty :unit แล้ว',
         ],
         'issued_note' => 'เบิกออก :qty :unit (รวม :total จาก :of)',
+        'completed_note' => 'ปิดใบเบิก :no แล้ว ถือว่าผู้ขอได้รับของครบ',
         'moved' => [
             'approve' => 'อนุมัติ :no แล้ว',
             'reject' => 'ไม่อนุมัติ :no แล้ว',
@@ -64,6 +65,8 @@ return [
             'location' => 'สถานที่เก็บ',
             'part_id' => 'อะไหล่',
             'part_code' => 'รหัสอะไหล่',
+            'track_serial' => 'ติดตาม Serial Number',
+            'photos' => 'รูปถ่าย',
             'checkout_request_id' => 'ใบเบิก/ยืม',
         ],
     ],

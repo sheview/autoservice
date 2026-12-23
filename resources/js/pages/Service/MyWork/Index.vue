@@ -29,7 +29,20 @@ import { computed, reactive, ref, watch } from 'vue';
 
 interface WorkItem {
     key: string;
-    kind: 'ticket' | 'pm' | 'approve' | 'shared' | 'purchase' | 'hand_out' | 'done' | 'loan' | 'personal' | 'contract' | 'pm_projected' | 'room';
+    kind:
+        | 'ticket'
+        | 'pm'
+        | 'approve'
+        | 'shared'
+        | 'purchase'
+        | 'collect'
+        | 'hand_out'
+        | 'done'
+        | 'loan'
+        | 'personal'
+        | 'contract'
+        | 'pm_projected'
+        | 'room';
     id?: number;
     title: string;
     date: string;
@@ -154,6 +167,7 @@ type Tone =
     | 'approve'
     | 'shared'
     | 'purchase'
+    | 'collect'
     | 'hand_out'
     | 'done'
     | 'loan'
@@ -168,7 +182,7 @@ const tones = computed<Tone[]>(() =>
         ? ['pm', 'pm_projected']
         : props.view === 'room'
           ? ['room']
-          : ['ticket', 'pm', 'approve', 'shared', 'purchase', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
+          : ['ticket', 'collect', 'pm', 'approve', 'shared', 'purchase', 'hand_out', 'loan', 'personal', 'contract_start', 'contract_end'],
 );
 const toneOf = (item: WorkItem): Tone => (item.kind === 'contract' ? (item.when as Tone) : item.kind);
 const toneChip: Record<Tone, string> = {
@@ -177,6 +191,7 @@ const toneChip: Record<Tone, string> = {
     approve: 'bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100',
     shared: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-100',
     purchase: 'bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-100',
+    collect: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100',
     hand_out: 'bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-100',
     done: 'bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-100',
     loan: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100',
@@ -192,6 +207,7 @@ const toneDot: Record<Tone, string> = {
     approve: 'bg-fuchsia-500',
     shared: 'bg-cyan-500',
     purchase: 'bg-lime-500',
+    collect: 'bg-rose-500',
     hand_out: 'bg-orange-500',
     done: 'bg-green-500',
     loan: 'bg-amber-500',

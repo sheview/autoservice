@@ -3,6 +3,7 @@
 namespace App\Modules\Platform;
 
 use App\Modules\Identity\Events\UserSaved;
+use App\Modules\Inventory\Events\PurchaseStocked;
 use App\Modules\Platform\Console\BackupCommand;
 use App\Modules\Platform\Console\DeployCommand;
 use App\Modules\Platform\Console\InstallPlatformCommand;
@@ -13,6 +14,7 @@ use App\Modules\Platform\Console\SyncStaffPoolsCommand;
 use App\Modules\Platform\Listeners\FollowForwardedTicket;
 use App\Modules\Platform\Listeners\RecordBackupResult;
 use App\Modules\Platform\Listeners\SyncStaffPoolsForUser;
+use App\Modules\Platform\Listeners\TellAskingCompany;
 use App\Modules\Platform\Support\BackupSettings;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Platform\Support\Modules;
@@ -39,6 +41,8 @@ class PlatformServiceProvider extends ServiceProvider
     {
         // A ticket another company forwarded to us moved: noted on theirs (cross-company sharing).
         Event::listen(TicketStatusChanged::class, FollowForwardedTicket::class);
+        // Bought for another company of the group and in stock: its people are told.
+        Event::listen(PurchaseStocked::class, TellAskingCompany::class);
         // A person of a company that shares its staff was added or changed: their linked accounts follow.
         Event::listen(UserSaved::class, SyncStaffPoolsForUser::class);
         // How each backup went: shown on the backup page, failures alerted.

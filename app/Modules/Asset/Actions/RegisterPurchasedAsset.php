@@ -5,7 +5,10 @@ namespace App\Modules\Asset\Actions;
 use App\Modules\Asset\Models\Asset;
 use App\Modules\Asset\Models\AssetCategory;
 use App\Modules\Asset\Models\AssetSerial;
+use App\Modules\Document\Actions\SavePhotoSlot;
+use App\Modules\Document\Support\PhotoSlots;
 use App\Modules\Identity\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -13,19 +16,24 @@ use Illuminate\Validation\ValidationException;
  * Registers what a purchase brought (Inventory module, a purchase receipt) as spare assets. In a
  * category counted by serial each device becomes an asset of its own (its code, label, holder and
  * history), so one serial is needed for every unit; otherwise one asset holds the quantity (with
- * any serials written down). A serial may be on one asset only. All or nothing.
+ * any serials written down). A serial may be on one asset only.
+ * Photos of the goods go to every asset made (many assets: the main photo only). All or nothing.
  */
 class RegisterPurchasedAsset
 {
-    public function __construct(private CreateAsset $createAsset) {}
+    /** More assets than this at once get the main photo only, to keep the request short. */
+    public const ALL_PHOTOS_UP_TO = 20;
+
+    public function __construct(private CreateAsset $createAsset, private SavePhotoSlot $savePhoto) {}
 
     /**
      * @param  array{category_id: int, name: string, brand?: string|null, model?: string|null, quantity: int, unit?: string|null,
      *     location?: string|null, purchased_at?: string|null, purchase_price?: int|null, notes?: string|null}  $data  price in satang
      * @param  list<string>  $serials
+     * @param  list<UploadedFile>  $photos  the first is the main photo
      * @return list<array{id: int, ulid: string, asset_code: string, quantity: int}> the assets made
      */
-    public function handle(array $data, array $serials, User $actor): array
+    public function handle(array $data, array $serials, User $actor, array $photos = []): array
     {
         $category = AssetCategory::query()->find($data['category_id']);
         if ($category === null) {
@@ -50,9 +58,14 @@ class RegisterPurchasedAsset
             ? array_map(fn (string $serial) => [[...$data, 'quantity' => 1], [$serial]], $serials)
             : [[$data, $serials]];
 
-        return DB::transaction(fn () => array_map(function (array $unit) use ($actor) {
+        $photos = array_slice($photos, 0, count($units) > self::ALL_PHOTOS_UP_TO ? 1 : PhotoSlots::COUNT);
+
+        return DB::transaction(fn () => array_map(function (array $unit) use ($actor, $photos) {
             [$fields, $unitSerials] = $unit;
             $asset = $this->createAsset->handle([...$fields, 'status' => Asset::STATUS_SPARE], $unitSerials, [], null, $actor);
+            foreach ($photos as $slot => $photo) {
+                $this->savePhoto->handle($asset, $slot, $photo, keepFile: true);
+            }
 
             return [...$asset->only(['id', 'ulid', 'asset_code']), 'quantity' => (int) $asset->quantity];
         }, $units));

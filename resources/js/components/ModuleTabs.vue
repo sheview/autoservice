@@ -66,6 +66,11 @@ const show = computed(() => tabs.value.length > 1 || subTabs.value.length > 1);
                 :aria-current="item.href === current.href ? 'page' : undefined"
             >
                 {{ item.title }}
+                <span
+                    v-if="page.props.navCounts?.[item.href]"
+                    class="ml-1 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                    >{{ page.props.navCounts[item.href] }}</span
+                >
             </Link>
         </div>
     </nav>

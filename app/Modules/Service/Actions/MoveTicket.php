@@ -137,8 +137,8 @@ class MoveTicket
                 }
             }
 
-            // E.g. the company that forwarded the job follows it.
-            TicketStatusChanged::dispatch($ticket, $from, $actor->name);
+            // E.g. the company that forwarded the job follows it; closed, what was handed out for it is received.
+            TicketStatusChanged::dispatch($ticket, $from, $actor->name, $actor->id);
 
             return $ticket;
         });

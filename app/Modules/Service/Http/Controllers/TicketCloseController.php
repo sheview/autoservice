@@ -10,6 +10,7 @@ use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\AssetWarranty;
 use App\Modules\Service\Actions\QuickCloseTicket;
 use App\Modules\Service\Actions\RepairPresetList;
+use App\Modules\Service\Actions\TicketPendingGoods;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketRemovedPart;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,8 @@ class TicketCloseController extends Controller
                 'warranty_checked' => $ticket->warranty_checked_at !== null || $assetWarranty->handle($ticket) !== null,
                 'closable' => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true),
             ],
+            // Not all here yet: said before closing.
+            'pendingGoods' => app(TicketPendingGoods::class)->handle($ticket->id, $user),
             'presets' => $presets->handle(),
             'canRequestParts' => $this->canRequestParts($user),
             'partOptions' => fn () => $search === '' || ! $this->modules->enabled('inventory') ? [] : array_values($parts->handle(null, $search)),
