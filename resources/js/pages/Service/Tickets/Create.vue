@@ -20,7 +20,7 @@ import { t } from '@/lib/i18n';
 import { scrollToFirstError } from '@/lib/scrollToFirstError';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Plus } from 'lucide-vue-next';
+import { Check, Plus } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
 interface AssetOption {
@@ -119,21 +119,26 @@ const form = useForm({
     attachments: [] as File[],
 });
 
-// The form opens once the company open now is the one chosen; choosing another moves there first.
+// The rest of the form can be filled in once the company open now is the one chosen; choosing another moves there.
 const mustChooseCompany = computed(() => currentCompany.value !== null && form.company !== currentCompany.value.ulid);
 // Platform users move by viewing as the other company, staff by their own account there.
 const switchRoute = usePage<SharedData>().props.impersonation ? 'platform.impersonation.store' : 'platform.switch-company';
 const switching = ref(false);
-const chooseCompany = (company: { ulid: string; current: boolean }) => {
+const chooseCompany = (company: { ulid: string; name: string; current: boolean }) => {
+    if (form.company === company.ulid) return;
     if (company.current) {
+        form.defaults('company', company.ulid);
         form.company = company.ulid;
         form.clearErrors('company');
         return;
     }
+    // Customer, device and contract are the other company's own: what was filled in does not come along.
+    if (!mustChooseCompany.value && form.isDirty && !confirm(t('tickets.change_company_confirm', { company: company.name }))) return;
     router.post(
         route(switchRoute, company.ulid),
         { then: 'ticket' },
-        { onStart: () => (switching.value = true), onFinish: () => (switching.value = false) },
+        // The form of the company moved to starts new, with that company chosen (a post keeps the page's state by itself).
+        { preserveState: 'errors', onStart: () => (switching.value = true), onFinish: () => (switching.value = false) },
     );
 };
 
@@ -389,47 +394,42 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
         <div class="p-4">
             <Heading :title="t('tickets.create')" />
 
-            <section v-if="mustChooseCompany" class="max-w-lg space-y-3">
-                <div>
-                    <h2 class="font-medium">{{ t('tickets.choose_company') }}</h2>
-                    <p class="text-sm text-muted-foreground">{{ t('tickets.choose_company_hint') }}</p>
-                </div>
-                <InputError :message="form.errors.company" />
-                <p v-if="preset.asset" class="text-sm text-amber-700 dark:text-amber-400">
-                    {{ t('tickets.company_loses_asset', { asset: preset.asset.asset_code }) }}
-                </p>
-                <!-- A plain list, every company alike: the one open now must not look already chosen. -->
-                <div class="divide-y rounded-md border">
+            <!-- Always on top, one press: the rest of the form opens for the company pressed. -->
+            <section v-if="ticketCompanies.length" class="mb-6 space-y-2">
+                <p id="company_label" class="text-sm font-medium">{{ t('tickets.choose_company') }} <span class="text-red-600">*</span></p>
+                <div role="group" aria-labelledby="company_label" class="flex flex-wrap gap-2">
                     <button
                         v-for="company in ticketCompanies"
                         :key="company.ulid"
                         type="button"
-                        class="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                        :class="
+                            form.company === company.ulid
+                                ? ['border-transparent font-medium', companyColor(company.ulid, ticketCompanies).badge]
+                                : 'border-input hover:bg-muted'
+                        "
+                        :aria-pressed="form.company === company.ulid"
                         :disabled="switching || !company.can_open"
+                        :title="company.can_open ? undefined : t('tickets.company_no_permission')"
                         @click="chooseCompany(company)"
                     >
-                        <span class="size-2.5 shrink-0 rounded-full" :class="companyColor(company.ulid, ticketCompanies).dot" />
-                        <span class="flex-1">{{ company.name }}</span>
-                        <span v-if="!company.can_open" class="text-xs text-muted-foreground">{{ t('tickets.company_no_permission') }}</span>
-                        <span v-else-if="company.current" class="text-xs text-muted-foreground">{{ t('tickets.company_current') }}</span>
+                        <Check v-if="form.company === company.ulid" class="size-4" />
+                        <span v-else class="size-2.5 shrink-0 rounded-full" :class="companyColor(company.ulid, ticketCompanies).dot" />
+                        {{ company.name }}
                     </button>
                 </div>
+                <InputError :message="form.errors.company" />
+                <p v-if="mustChooseCompany" class="text-sm text-muted-foreground">{{ t('tickets.choose_company_hint') }}</p>
+                <p v-if="mustChooseCompany && preset.asset" class="text-sm text-amber-700 dark:text-amber-400">
+                    {{ t('tickets.company_loses_asset', { asset: preset.asset.asset_code }) }}
+                </p>
             </section>
-
-            <div v-else-if="currentCompany" class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                <span>{{ t('tickets.opening_for') }}</span>
-                <span class="rounded-full px-3 py-1 font-medium" :class="companyColor(currentCompany.ulid, ticketCompanies).badge">{{
-                    currentCompany.name
-                }}</span>
-                <button type="button" class="text-primary underline-offset-4 hover:underline" @click="form.company = null">
-                    {{ t('tickets.change_company') }}
-                </button>
-            </div>
 
             <AiDraftBox
                 v-if="can.aiDraft"
-                v-show="!mustChooseCompany"
-                class="mb-8"
+                class="mb-8 transition-opacity"
+                :class="{ 'opacity-50': mustChooseCompany }"
+                :inert="mustChooseCompany"
                 :action="route('service.tickets.ai-draft')"
                 :title="t('ai.ticket.title')"
                 :hint="t('ai.ticket.hint')"
@@ -465,7 +465,12 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </template>
             </AiDraftBox>
 
-            <form v-show="!mustChooseCompany" class="space-y-8" @submit.prevent="submit">
+            <form
+                class="space-y-8 transition-opacity"
+                :class="{ 'opacity-50': mustChooseCompany }"
+                :inert="mustChooseCompany"
+                @submit.prevent="submit"
+            >
                 <section class="grid gap-6 sm:grid-cols-2">
                     <div v-if="(customers.length || can.createCustomer) && !customerAccount" class="grid content-start gap-2 sm:col-span-2">
                         <Label for="customer_id" required>{{ t('tickets.customer') }}</Label>
