@@ -134,6 +134,10 @@ it('reads pictures, with or without words, and refuses other files', function ()
     Http::assertSentCount(1);
 });
 
+it('is on for every company, a new one too', function () {
+    expect(app(Modules::class)->enabled('ai', createTenant('brand-new')))->toBeTrue();
+});
+
 it('says so when the AI gives no answer', function () {
     ($this->answer)([], 'incomplete');
     $this->actingAs($this->desk)->postJson('/tickets/ai-draft', ['text' => 'เครื่องพิมพ์เสีย'])->assertStatus(503)->assertJsonPath('message', __('ui.ai.unavailable'));

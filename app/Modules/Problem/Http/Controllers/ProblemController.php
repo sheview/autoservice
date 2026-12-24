@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Modules\Change\Actions\ChangesOfProblem;
 use App\Modules\Identity\Actions\UserNames;
 use App\Modules\Identity\Actions\UsersWithPermission;
+use App\Modules\Platform\Support\OpenAi;
 use App\Modules\Problem\Actions\CommentOnProblem;
 use App\Modules\Problem\Actions\LinkTickets;
 use App\Modules\Problem\Actions\MoveProblem;
 use App\Modules\Problem\Actions\SaveAnalysis;
 use App\Modules\Problem\Actions\SaveProblem;
 use App\Modules\Problem\Actions\SearchProblems;
+use App\Modules\Problem\Actions\SuggestedProblems;
+use App\Modules\Problem\Actions\SummariseTickets;
 use App\Modules\Problem\Actions\UnlinkTicket;
 use App\Modules\Problem\Http\Requests\AnalysisRequest;
 use App\Modules\Problem\Http\Requests\MoveProblemRequest;
@@ -21,6 +24,7 @@ use App\Modules\Problem\Models\ProblemEvent;
 use App\Modules\Problem\Support\ProblemWorkflow;
 use App\Modules\Service\Actions\RepeatTickets;
 use App\Modules\Service\Actions\TicketBriefs;
+use App\Modules\Service\Support\TitlePriority;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +35,7 @@ class ProblemController extends Controller
 {
     public function __construct(private UserNames $userNames, private UsersWithPermission $usersWithPermission, private TicketBriefs $tickets) {}
 
-    public function index(Request $request, SearchProblems $search): Response
+    public function index(Request $request, SearchProblems $search, SuggestedProblems $suggested): Response
     {
         Gate::authorize('viewAny', Problem::class);
 
@@ -47,6 +51,7 @@ class ProblemController extends Controller
                 'tickets_count' => (int) $problem->ticket_links_count,
                 'created_at' => $problem->created_at->toIso8601String(),
             ]),
+            'suggestions' => $suggested->handle($request->user()),
             'filters' => $filters,
             'statuses' => Problem::STATUSES,
             'priorities' => Problem::PRIORITIES,
@@ -54,7 +59,7 @@ class ProblemController extends Controller
         ]);
     }
 
-    public function create(Request $request, RepeatTickets $repeats): Response
+    public function create(Request $request, RepeatTickets $repeats, SummariseTickets $summarise): Response
     {
         Gate::authorize('create', Problem::class);
 
@@ -62,10 +67,13 @@ class ProblemController extends Controller
         $user = $request->user();
         $ticket = $request->filled('ticket') ? ($this->tickets->handle($user, ['ulids' => [$request->string('ticket')->value()]])[0] ?? null) : null;
 
+        $tickets = $ticket ? $this->tickets->handle($user, ['ids' => [$ticket['id'], ...$repeats->handle($ticket['id'])], 'limit' => 50]) : [];
+
         return Inertia::render('Problem/Form', [
             ...$this->formProps($request),
             'problem' => null,
-            'presetTickets' => $ticket ? $this->tickets->handle($user, ['ids' => [$ticket['id'], ...$repeats->handle($ticket['id'])]]) : [],
+            'presetTickets' => $tickets,
+            'summary' => $tickets ? $summarise->handle($user, array_column($tickets, 'ulid')) : null,
         ]);
     }
 
@@ -109,6 +117,7 @@ class ProblemController extends Controller
             'bones' => Problem::BONES,
             'can' => [
                 'update' => $canUpdate && $problem->isActive(),
+                'ai' => $visible !== [] && $user->can('create', Problem::class) && app(OpenAi::class)->offeredTo($user),
                 'createChange' => $canUpdate && in_array($problem->status, Problem::FIXABLE, true) && $changes->canCreate($user),
             ],
         ]);
@@ -122,6 +131,7 @@ class ProblemController extends Controller
             ...$this->formProps($request),
             'problem' => $problem->only(['ulid', 'problem_no', 'title', 'description', 'priority', 'owner_id']),
             'presetTickets' => [],
+            'summary' => null,
         ]);
     }
 
@@ -181,6 +191,8 @@ class ProblemController extends Controller
 
         return [
             'priorities' => Problem::PRIORITIES,
+            'titles' => array_keys(TitlePriority::map()),
+            'can' => ['ai' => app(OpenAi::class)->offeredTo($request->user())],
             'owners' => $this->usersWithPermission->handle('problems.update')->sortBy('name')->map->only(['id', 'name'])->values(),
             'ticketOptions' => fn () => $search === '' ? [] : $this->tickets->handle($request->user(), ['search' => $search, 'limit' => 10]),
         ];

@@ -43,8 +43,8 @@ return [
     'nav' => [
         'dashboard' => 'หน้าหลัก',
         'tickets' => 'ใบงาน (Ticket)',
-        'problems' => 'Problem Management',
-        'changes' => 'Change Management',
+        'problems' => 'การจัดการปัญหา',
+        'changes' => 'การจัดการการเปลี่ยนแปลง',
         'pm_visits' => 'ใบงาน PM (Work Orders)',
         'pm_schedule' => 'ตาราง PM (Schedule)',
         'pm_dashboard' => 'ภาพรวม PM',
@@ -950,8 +950,8 @@ return [
         'resources' => [
             'dashboard' => 'หน้าหลัก',
             'tickets' => 'ใบงาน',
-            'problems' => 'Problem Management',
-            'changes' => 'Change Management',
+            'problems' => 'การจัดการปัญหา',
+            'changes' => 'การจัดการการเปลี่ยนแปลง',
             'pm-visits' => 'ใบงาน PM (Work Order)',
             'pm-plans' => 'แผน PM',
             'pm-checklists' => 'Checklist Template',
@@ -1430,7 +1430,7 @@ return [
     ],
 
     'problems' => [
-        'title' => 'Problem Management',
+        'title' => 'การจัดการปัญหา',
         'description' => 'หาสาเหตุที่แท้จริงของปัญหาที่เกิดซ้ำหรือเหตุรุนแรง แล้วแก้ไม่ให้เกิดอีก',
         'create' => 'เปิด Problem',
         'edit' => 'แก้ไข Problem',
@@ -1445,6 +1445,7 @@ return [
         'owner_none' => 'ยังไม่มีผู้รับผิดชอบ',
         'number' => 'เลขที่',
         'subject' => 'หัวข้อ',
+        'form_hint' => 'เลือกใบงาน แล้วระบบจะสรุปและกรอกให้ ตรวจและแก้ได้ทุกช่องก่อนเปิด',
         'subject_hint' => 'เช่น Switch ชั้น 3 ดับซ้ำทุกสัปดาห์',
         'details' => 'รายละเอียด',
         'details_hint' => 'อาการที่เกิดซ้ำ เกิดบ่อยแค่ไหน กระทบใครบ้าง',
@@ -1483,6 +1484,15 @@ return [
             'material' => 'วัสดุ / อะไหล่',
             'environment' => 'สภาพแวดล้อม',
             'measurement' => 'การวัด / การเฝ้าดู',
+        ],
+        'analysis_hint' => 'สรุปจากสาเหตุและวิธีแก้ที่ช่างบันทึกไว้ในใบงาน',
+        'likely_cause' => 'สาเหตุที่น่าจะเป็น',
+        'likely_cause_hint' => 'ยังไม่มีสาเหตุในใบงาน กรอกภายหลังได้',
+        'ai' => [
+            'ask' => 'ให้ AI วิเคราะห์จากใบงาน',
+            'working' => 'กำลังวิเคราะห์...',
+            'done' => 'วิเคราะห์เสร็จแล้ว เป็นข้อสันนิษฐานจาก AI กรุณาตรวจก่อนบันทึก ช่องที่คุณแก้เองแล้วจะไม่ถูกแทนที่',
+            'privacy' => 'อาการ สาเหตุ และวิธีแก้ในใบงานจะถูกส่งไปประมวลผลที่ OpenAI โดยตัดเบอร์โทร อีเมล และ IP ออกก่อน',
         ],
         'root_cause' => 'สาเหตุที่แท้จริง',
         'workaround' => 'วิธีแก้ชั่วคราว (Workaround)',
@@ -1526,6 +1536,15 @@ return [
             'change_rolled_back' => 'Change ถูกย้อนกลับ',
             'change_cancelled' => 'ยกเลิก Change',
         ],
+        // Found by the system, above the list
+        'suggest' => [
+            'title' => 'ควรเปิด Problem',
+            'repeat' => 'มีใบงาน :count ใบใน 90 วัน',
+            'critical' => 'ใบงานระดับวิกฤต',
+            'latest' => 'ใบงานล่าสุด',
+            'more' => 'ดูอีก :count รายการ',
+            'less' => 'ย่อรายการ',
+        ],
         // On the ticket page
         'on_ticket' => [
             'title' => 'Problem',
@@ -1538,7 +1557,7 @@ return [
     ],
 
     'changes' => [
-        'title' => 'Change Management',
+        'title' => 'การจัดการการเปลี่ยนแปลง',
         'description' => 'วางแผน ขออนุมัติ และตรวจผลการเปลี่ยนแปลงระบบหรืออุปกรณ์',
         'create' => 'สร้าง Change',
         'edit' => 'แก้ไข Change',
@@ -1575,6 +1594,13 @@ return [
         'approved_by' => 'ผู้อนุมัติ',
         'started_at' => 'เริ่มทำจริง',
         'finished_at' => 'ทำเสร็จจริง',
+        'form_hint' => 'เลือก Problem หรือแบบสำเร็จรูป ระบบจะกรอกให้ทั้งฟอร์ม ตรวจและแก้ได้ทุกช่องก่อนบันทึก',
+        'for_problem' => 'แก้ Problem ไหน',
+        'no_problem' => 'ไม่ได้มาจาก Problem',
+        'no_problems' => 'ไม่มี Problem ที่รอแก้ถาวร',
+        'template' => 'แบบสำเร็จรูป',
+        'template_pick' => 'เลือกชนิดงานเพื่อกรอกแผนให้',
+        'suggest_title' => 'ควรสร้าง Change (รู้สาเหตุแล้ว ยังไม่มี Change)',
         'waits_for_others' => 'คำขอนี้เป็นของคุณ ต้องให้ผู้อนุมัติคนอื่นตัดสินใจ',
         'statuses' => [
             'draft' => 'ร่าง',
@@ -3569,11 +3595,11 @@ return [
                 'description' => 'สรุปใบงาน SLA PM ทรัพย์สิน การใช้อะไหล่ และความพึงพอใจตามช่วงเวลา พร้อมส่งออก Excel',
             ],
             'problem' => [
-                'name' => 'Problem Management',
+                'name' => 'การจัดการปัญหา',
                 'description' => 'หาสาเหตุของปัญหาที่เกิดซ้ำ ผูกใบงานที่เกี่ยวข้อง วิเคราะห์ด้วย 5 Whys หรือผังก้างปลา และบอกวิธีแก้ชั่วคราวให้ช่างในใบงาน',
             ],
             'change' => [
-                'name' => 'Change Management',
+                'name' => 'การจัดการการเปลี่ยนแปลง',
                 'description' => 'คำขอเปลี่ยนแปลงระบบหรืออุปกรณ์ พร้อมความเสี่ยง แผนดำเนินการ แผนย้อนกลับ การอนุมัติ และการตรวจผล',
             ],
             'room_access' => [
@@ -3586,7 +3612,7 @@ return [
             ],
             'ai' => [
                 'name' => 'ผู้ช่วย AI',
-                'description' => 'ให้ AI ร่างใบงานจากข้อความหรือรูปที่ลูกค้าแจ้ง และร่างแบบฟอร์ม PM ให้เจ้าหน้าที่ตรวจก่อนบันทึก ข้อความและรูปที่ใส่จะถูกส่งไปที่ OpenAI',
+                'description' => 'ให้ AI ร่างใบงานจากข้อความหรือรูปที่ลูกค้าแจ้ง ร่างแบบฟอร์ม PM และวิเคราะห์สาเหตุของ Problem จากใบงาน ให้เจ้าหน้าที่ตรวจก่อนบันทึก ข้อความและรูปที่ใส่ และเนื้อหาใบงานที่สั่งให้วิเคราะห์ จะถูกส่งไปที่ OpenAI',
             ],
             'repair_claim' => [
                 'name' => 'แบบฟอร์มขอเบิกค่าซ่อม (ช่างต่างจังหวัด)',
@@ -3680,6 +3706,7 @@ return [
         'log' => [
             'ticket_draft' => 'ให้ AI ร่างใบงาน',
             'checklist_draft' => 'ให้ AI ร่าง Template PM',
+            'problem_analysis' => 'ให้ AI วิเคราะห์ Problem',
         ],
         'ticket' => [
             'title' => 'บอก AI ให้กรอกใบงาน',
@@ -4947,7 +4974,7 @@ return [
             'checkout' => 'เบิก / ยืม',
             'checkout_delays' => 'เบิก / ยืม ที่ล่าช้า (ตรวจทุกชั่วโมง)',
             'repair' => 'แจ้งซ่อม / ส่งซ่อม',
-            'change' => 'Change Management',
+            'change' => 'การจัดการการเปลี่ยนแปลง',
             'purchase' => 'ใบขอซื้อ',
             'room_access' => 'ขอเข้าห้อง Server',
         ],

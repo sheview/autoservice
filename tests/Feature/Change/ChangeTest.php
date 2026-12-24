@@ -3,6 +3,7 @@
 use App\Modules\Change\Models\ChangeRequest;
 use App\Modules\Problem\Models\Problem;
 use App\Modules\Service\Actions\MyOpenWorkCounts;
+use App\Modules\Service\Models\Holiday;
 use App\Modules\Tenancy\Support\TenantContext;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -116,12 +117,45 @@ it('moves the problem on when the change made for it succeeds', function () {
         ->and($problem->resolution)->toBe("{$change->change_no}: ทำแล้ว");
 });
 
+it('brings up the problems with a known cause and no change running', function () {
+    $suggestions = fn ($user) => array_column($this->actingAs($user)->get('/changes')->assertOk()->viewData('page')['props']['suggestions'], 'problem_no');
+    ($this->problem)('open');
+    $known = ($this->problem)('known_error');
+    $waiting = ($this->problem)('pending_fix');
+    $waiting->update(['priority' => 'critical']);
+    expect($suggestions($this->desk))->toBe([$waiting->problem_no, $known->problem_no])
+        // A technician only for their own problems.
+        ->and($suggestions(userWithRole('technician')))->toBe([]);
+
+    $change = ($this->make)(null, ['problem' => $known->ulid]);
+    expect($suggestions($this->desk))->toBe([$waiting->problem_no]);
+    ($this->finish)($change, 'failed');
+    expect($suggestions($this->desk))->toBe([$waiting->problem_no, $known->problem_no])
+        ->and($suggestions(userWithRole('admin_company', [], createTenant('other'))))->toBe([]);
+});
+
 it('leaves the problem waiting when the change fails, and takes none before the cause is known', function () {
     $problem = ($this->problem)('pending_fix');
     ($this->finish)(($this->make)(null, ['problem' => $problem->ulid]), 'rolled_back');
     expect($problem->refresh()->status)->toBe('pending_fix')->and($problem->events()->latest('id')->value('type'))->toBe('change_rolled_back');
 
     $this->actingAs($this->desk)->post('/changes', ($this->data)(['problem' => ($this->problem)('open')->ulid]))->assertSessionHasErrors('problem');
+});
+
+it('fills in a new change: templates, the problems to fix with the one that suits, the next working evening', function () {
+    // Thursday 24 December 2026; the 25th is a holiday, then the weekend.
+    Holiday::create(['date' => '2026-12-25', 'name' => 'x']);
+    ($this->problem)('open');
+    $problem = ($this->problem)('known_error');
+    $problem->update(['root_cause' => 'firmware bug', 'owner_id' => $this->desk->id]);
+
+    $this->actingAs($this->desk)->get('/changes/create')->assertInertia(fn (Assert $page) => $page
+        ->where('startAt', '2026-12-28T18:00')
+        ->has('problems', 1)
+        ->where('problems.0.ulid', $problem->ulid)->where('problems.0.template', 'patch')->where('problems.0.owner_id', $this->desk->id)
+        ->where('problems.0.reason', fn (string $text) => str_contains($text, 'firmware bug'))
+        ->where('templates', fn ($templates) => collect($templates)->every(fn ($row) => in_array($row['type'], ChangeRequest::TYPES, true)
+            && in_array($row['risk'], ChangeRequest::RISKS, true) && $row['hours'] > 0 && filled($row['impact']) && filled($row['plan']) && filled($row['rollback_plan']))));
 });
 
 it('lists changes with search, filters and sort', function () {

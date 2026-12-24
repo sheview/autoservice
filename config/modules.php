@@ -39,9 +39,9 @@ return [
         // The register of outside technicians around the country, who sign up through the
         // company's link (other companies see it through a share: field-technicians.view).
         'field_technicians' => ['default' => false],
-        // Drafting tickets and PM templates with AI (Platform\Support\OpenAi): what is typed goes to
-        // OpenAI, so only for the companies that agreed to it.
-        'ai' => ['default' => false],
+        // Drafting tickets and PM templates and analysing problems with AI (Platform\Support\OpenAi): what is typed goes to
+        // OpenAI, as each form says. On for every company; a platform admin can switch it off for one.
+        'ai' => ['default' => true],
     ],
 
     // "group" = the sidebar section (a key of lang/{locale}/ui.php "nav_groups"); items of a

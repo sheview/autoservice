@@ -2,6 +2,7 @@
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
 import ProblemStatusBadge from '@/components/ProblemStatusBadge.vue';
+import SuggestionList from '@/components/SuggestionList.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,15 @@ interface Row {
     created_at: string;
 }
 
+// Found by the system: a device with many tickets, or a critical ticket, with no problem yet.
+interface Suggestion {
+    kind: 'repeat' | 'critical';
+    count: number;
+    device: string | null;
+    serial: string | null;
+    ticket: { ulid: string; ticket_no: string; title: string; customer: string | null };
+}
+
 interface Filters {
     search: string;
     status: string;
@@ -35,7 +45,14 @@ interface Filters {
     [key: string]: unknown;
 }
 
-const props = defineProps<{ problems: Paginated<Row>; filters: Filters; statuses: string[]; priorities: string[]; can: { create: boolean } }>();
+const props = defineProps<{
+    problems: Paginated<Row>;
+    suggestions: Suggestion[];
+    filters: Filters;
+    statuses: string[];
+    priorities: string[];
+    can: { create: boolean };
+}>();
 
 const page = usePage<SharedData>();
 const breadcrumbs: BreadcrumbItem[] = [{ title: t('problems.title'), href: route('problem.problems.index') }];
@@ -70,6 +87,27 @@ const columns: { label: string; sort?: string }[] = [
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
                 {{ page.props.flash.success }}
             </p>
+
+            <SuggestionList v-slot="{ item }" :title="t('problems.suggest.title')" :items="suggestions">
+                <div class="min-w-0 space-y-0.5">
+                    <p>
+                        <span class="font-medium">{{ item.device ?? item.ticket.title }}</span>
+                        <span v-if="item.serial" class="text-muted-foreground"> · S/N {{ item.serial }}</span>
+                        <span v-if="item.ticket.customer" class="text-muted-foreground"> · {{ item.ticket.customer }}</span>
+                    </p>
+                    <p class="font-medium text-red-600 dark:text-red-400">{{ t(`problems.suggest.${item.kind}`, { count: item.count }) }}</p>
+                    <p class="text-muted-foreground">
+                        {{ t('problems.suggest.latest') }}
+                        <Link :href="route('service.tickets.show', item.ticket.ulid)" class="font-mono text-primary hover:underline">{{
+                            item.ticket.ticket_no
+                        }}</Link>
+                        {{ item.ticket.title }}
+                    </p>
+                </div>
+                <Button size="sm" as-child>
+                    <Link :href="route('problem.problems.create', { ticket: item.ticket.ulid })">{{ t('problems.create') }}</Link>
+                </Button>
+            </SuggestionList>
 
             <div class="flex flex-wrap items-center gap-3">
                 <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('problems.search')" />

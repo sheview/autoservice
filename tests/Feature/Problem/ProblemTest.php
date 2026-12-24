@@ -143,6 +143,33 @@ it('lists problems with search, filters and sort', function () {
         ->and($names('status=closed'))->toBe([]);
 });
 
+it('brings up devices that keep breaking down and critical tickets, until they have a problem', function () {
+    $suggestions = fn ($user = null) => $this->actingAs($user ?? $this->desk)->get('/problems')->assertOk()->viewData('page')['props']['suggestions'];
+
+    ($this->repeat)(2);
+    expect($suggestions())->toBe([]);
+    $asset = Ticket::first()->asset_id;
+    Ticket::query()->update(['status' => Ticket::STATUS_CLOSED]);
+    $third = openTicket($this->desk, ['asset_id' => $asset]);
+    $critical = openTicket($this->desk, ['title' => 'Server down', 'priority' => 'critical'])->refresh();
+
+    $found = $suggestions();
+    expect(array_column($found, 'kind'))->toBe(['repeat', 'critical'])->and(array_column($found, 'count'))->toBe([3, 1])
+        ->and(array_column(array_column($found, 'ticket'), 'id'))->toBe([$third->id, $critical->id]);
+
+    // The device has a problem running: one of its tickets tied is enough.
+    $problem = ($this->open)(null, ['tickets' => [$third->refresh()->ulid]]);
+    expect(array_column($suggestions(), 'kind'))->toBe(['critical']);
+    // That one was cancelled: brought up again.
+    $problem->update(['status' => 'cancelled']);
+    expect($suggestions())->toHaveCount(2);
+    // Closed: its two other tickets alone are not enough to start over.
+    $problem->update(['status' => 'closed']);
+    expect(array_column($suggestions(), 'kind'))->toBe(['critical']);
+
+    expect($suggestions(userWithRole('admin_company', [], createTenant('other'))))->toBe([]);
+});
+
 it('lets technicians see every problem but change only their own, and customers none', function () {
     $tech = userWithRole('technician');
     $problem = ($this->open)();

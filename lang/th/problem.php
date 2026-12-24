@@ -7,6 +7,19 @@ return [
     'not_allowed' => 'ทำรายการนี้ในสถานะปัจจุบันไม่ได้',
     'change_running' => 'ยังมี Change ของ Problem นี้ที่ทำไม่เสร็จ ต้องปิดหรือยกเลิก Change ก่อน',
     'ticket_not_found' => 'ไม่พบใบงานที่เลือก หรือคุณไม่มีสิทธิ์ดูใบงานนั้น',
+    // The form filled in from the tickets (SummariseTickets)
+    'summary' => [
+        'title' => ':title เกิดซ้ำ :count ครั้ง',
+        'device' => 'อุปกรณ์: :device',
+        'period' => 'มีใบงาน :count ใบ ตั้งแต่ :from ถึง :to',
+        'once' => 'แจ้งเมื่อ :date',
+        'every' => 'เกิดเฉลี่ยทุก :days วัน',
+        'symptoms' => 'อาการที่พบ: :list',
+        'causes' => 'สาเหตุที่ช่างบันทึกไว้: :list',
+        'no_causes' => 'ช่างยังไม่ได้บันทึกสาเหตุในใบงาน',
+        'parts' => 'ชิ้นส่วนที่ถอดออก: :list',
+        'times' => ':text (:count ครั้ง)',
+    ],
     'fields' => [
         'title' => 'หัวข้อ',
         'description' => 'รายละเอียด',
@@ -14,6 +27,7 @@ return [
         'owner_id' => 'ผู้รับผิดชอบ',
         'tickets' => 'ใบงานที่เกี่ยวข้อง',
         'ticket' => 'ใบงาน',
+        'five_whys' => '5 Whys',
         'analysis_method' => 'วิธีวิเคราะห์',
         'root_cause' => 'สาเหตุที่แท้จริง',
         'workaround' => 'วิธีแก้ชั่วคราว (Workaround)',

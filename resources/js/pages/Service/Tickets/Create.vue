@@ -20,7 +20,7 @@ import { t } from '@/lib/i18n';
 import { scrollToFirstError } from '@/lib/scrollToFirstError';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Building2, Plus } from 'lucide-vue-next';
+import { Plus } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
 interface AssetOption {
@@ -389,35 +389,29 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
         <div class="p-4">
             <Heading :title="t('tickets.create')" />
 
-            <section v-if="mustChooseCompany" class="max-w-3xl space-y-4">
+            <section v-if="mustChooseCompany" class="max-w-lg space-y-3">
                 <div>
-                    <h2 class="text-lg font-semibold">{{ t('tickets.choose_company') }}</h2>
+                    <h2 class="font-medium">{{ t('tickets.choose_company') }}</h2>
                     <p class="text-sm text-muted-foreground">{{ t('tickets.choose_company_hint') }}</p>
                 </div>
                 <InputError :message="form.errors.company" />
                 <p v-if="preset.asset" class="text-sm text-amber-700 dark:text-amber-400">
                     {{ t('tickets.company_loses_asset', { asset: preset.asset.asset_code }) }}
                 </p>
-                <div class="grid gap-3 sm:grid-cols-2">
+                <!-- A plain list, every company alike: the one open now must not look already chosen. -->
+                <div class="divide-y rounded-md border">
                     <button
                         v-for="company in ticketCompanies"
                         :key="company.ulid"
                         type="button"
-                        class="flex min-h-20 items-center gap-3 rounded-lg border p-4 text-left hover:border-primary hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
                         :disabled="switching || !company.can_open"
                         @click="chooseCompany(company)"
                     >
-                        <span
-                            class="flex size-10 shrink-0 items-center justify-center rounded-full"
-                            :class="companyColor(company.ulid, ticketCompanies).badge"
-                        >
-                            <Building2 class="size-5" />
-                        </span>
-                        <span>
-                            <span class="block font-medium">{{ company.name }}</span>
-                            <span v-if="!company.can_open" class="block text-xs text-muted-foreground">{{ t('tickets.company_no_permission') }}</span>
-                            <span v-else-if="company.current" class="block text-xs text-muted-foreground">{{ t('tickets.company_current') }}</span>
-                        </span>
+                        <span class="size-2.5 shrink-0 rounded-full" :class="companyColor(company.ulid, ticketCompanies).dot" />
+                        <span class="flex-1">{{ company.name }}</span>
+                        <span v-if="!company.can_open" class="text-xs text-muted-foreground">{{ t('tickets.company_no_permission') }}</span>
+                        <span v-else-if="company.current" class="text-xs text-muted-foreground">{{ t('tickets.company_current') }}</span>
                     </button>
                 </div>
             </section>

@@ -28,6 +28,14 @@ class ProblemRequest extends FormRequest
             'owner_id' => ['nullable', 'integer', Rule::in([...$owners, $this->route('problem')?->owner_id])],
             'tickets' => ['array', 'max:50'],
             'tickets.*' => ['string', 'distinct', 'size:26'],
+            // What is known already; later on in the analysis.
+            ...($this->route('problem') === null ? [
+                'root_cause' => ['nullable', 'string', 'max:5000'],
+                'workaround' => ['nullable', 'string', 'max:5000'],
+                'analysis_method' => ['nullable', Rule::in(Problem::METHODS)],
+                'five_whys' => ['array', 'max:5'],
+                'five_whys.*' => ['nullable', 'string', 'max:1000'],
+            ] : []),
         ];
     }
 

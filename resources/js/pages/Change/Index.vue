@@ -2,6 +2,9 @@
 import ChangeStatusBadge from '@/components/ChangeStatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
+import ProblemStatusBadge from '@/components/ProblemStatusBadge.vue';
+import SuggestionList from '@/components/SuggestionList.vue';
+import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useListFilters } from '@/composables/useListFilters';
@@ -36,6 +39,8 @@ interface Filters {
 
 const props = defineProps<{
     changes: Paginated<Row>;
+    // Problems whose cause is known, with no change running to fix them.
+    suggestions: { ulid: string; problem_no: string; title: string; priority: string; status: string; root_cause: string | null }[];
     filters: Filters;
     statuses: string[];
     types: string[];
@@ -76,6 +81,23 @@ const columns: { label: string; sort?: string }[] = [
             <p v-if="page.props.flash.success" class="rounded-md bg-green-50 px-4 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">
                 {{ page.props.flash.success }}
             </p>
+
+            <SuggestionList v-slot="{ item }" :title="t('changes.suggest_title')" :items="suggestions">
+                <div class="min-w-0 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <Link :href="route('problem.problems.show', item.ulid)" class="font-mono text-primary hover:underline">{{
+                            item.problem_no
+                        }}</Link>
+                        <ProblemStatusBadge :status="item.status" />
+                        <TicketPriorityBadge :priority="item.priority" />
+                    </div>
+                    <p class="font-medium">{{ item.title }}</p>
+                    <p v-if="item.root_cause" class="line-clamp-2 text-muted-foreground">{{ t('problems.root_cause') }}: {{ item.root_cause }}</p>
+                </div>
+                <Button size="sm" as-child>
+                    <Link :href="route('change.changes.create', { problem: item.ulid })">{{ t('changes.create') }}</Link>
+                </Button>
+            </SuggestionList>
 
             <div class="flex flex-wrap items-center gap-3">
                 <Input v-model="filters.search" type="search" class="max-w-xs" :placeholder="t('changes.search')" />

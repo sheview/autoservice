@@ -14,7 +14,8 @@ class SaveProblem
     public function __construct(private GenerateProblemNumber $number, private LinkTickets $linkTickets) {}
 
     /**
-     * @param  array{title: string, description: string, priority: string, owner_id?: int|null, tickets?: list<string>}  $data  tickets: ulids, only when opening
+     * @param  array{title: string, description: string, priority: string, owner_id?: int|null, tickets?: list<string>, root_cause?: string|null,
+     *     workaround?: string|null, analysis_method?: string|null, five_whys?: list<string|null>}  $data  tickets (ulids) and what is known of the cause: only when opening
      */
     public function handle(User $actor, ?Problem $problem, array $data): Problem
     {
@@ -33,6 +34,8 @@ class SaveProblem
 
             $problem = Problem::create([
                 ...$fields,
+                ...collect($data)->only(['root_cause', 'workaround', 'analysis_method'])->all(),
+                'five_whys' => array_values(array_filter($data['five_whys'] ?? [], filled(...))),
                 'problem_no' => $this->number->handle(),
                 'created_by' => $actor->id,
                 'created_by_name' => $actor->name,

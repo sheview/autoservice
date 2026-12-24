@@ -2,6 +2,7 @@
 import ChangeStatusBadge from '@/components/ChangeStatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import ProblemAiButton, { type AiAnalysis } from '@/components/ProblemAiButton.vue';
 import ProblemStatusBadge from '@/components/ProblemStatusBadge.vue';
 import ProblemTicketSearch, { type TicketRow } from '@/components/ProblemTicketSearch.vue';
 import StepProgress from '@/components/StepProgress.vue';
@@ -10,6 +11,7 @@ import TicketStatusBadge from '@/components/TicketStatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import WorkflowTimeline, { type WorkflowEvent } from '@/components/WorkflowTimeline.vue';
+import { useFormFill } from '@/composables/useFormFill';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -47,7 +49,7 @@ const props = defineProps<{
     events: WorkflowEvent[];
     actions: string[];
     bones: string[];
-    can: { update: boolean; createChange: boolean };
+    can: { update: boolean; ai: boolean; createChange: boolean };
 }>();
 
 const page = usePage<SharedData>();
@@ -68,6 +70,18 @@ const analysis = useForm({
     root_cause: props.problem.root_cause ?? '',
     workaround: props.problem.workaround ?? '',
 });
+// The AI's answer goes in the form, to be checked and saved; what is written there already stays.
+const fillAnalysis = useFormFill(analysis);
+const useAnalysis = ({ analysis_method, five_whys, root_cause, workaround }: AiAnalysis) => {
+    const empty = {
+        ...(analysis.root_cause ? {} : { root_cause }),
+        ...(analysis.workaround ? {} : { workaround }),
+        ...(analysis.five_whys.some(Boolean) || !five_whys.length
+            ? {}
+            : { analysis_method, five_whys: Array.from({ length: 5 }, (_, index) => five_whys[index] ?? '') }),
+    };
+    fillAnalysis(empty);
+};
 const saveAnalysis = () =>
     analysis.put(route('problem.problems.analysis', props.problem.ulid), { preserveScroll: true, onError: scrollToFirstError });
 const analysisError = computed(() => Object.entries(analysis.errors).find(([key]) => /^(five_whys|fishbone)/.test(key))?.[1]);
@@ -221,6 +235,7 @@ const fieldClass = 'w-full rounded-md border border-input bg-transparent px-3 py
                     <section class="space-y-4 rounded-md border p-4 text-sm">
                         <h3 class="font-semibold">{{ t('problems.analysis') }}</h3>
                         <form v-if="can.update" class="space-y-4" novalidate @submit.prevent="saveAnalysis">
+                            <ProblemAiButton v-if="can.ai" :tickets="tickets.map((ticket) => ticket.ulid)" @done="useAnalysis" />
                             <div class="grid gap-2">
                                 <Label for="analysis_method">{{ t('problems.method') }}</Label>
                                 <select id="analysis_method" v-model="analysis.analysis_method" :class="fieldClass">

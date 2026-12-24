@@ -3,9 +3,11 @@
 namespace App\Modules\Change\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Change\Actions\ChangeFormHelp;
 use App\Modules\Change\Actions\MoveChange;
 use App\Modules\Change\Actions\SaveChange;
 use App\Modules\Change\Actions\SearchChanges;
+use App\Modules\Change\Actions\SuggestedChanges;
 use App\Modules\Change\Http\Requests\ChangeForm;
 use App\Modules\Change\Http\Requests\MoveChangeRequest;
 use App\Modules\Change\Models\ChangeRequest;
@@ -24,7 +26,7 @@ class ChangeController extends Controller
 {
     public function __construct(private UserNames $userNames, private UsersWithPermission $usersWithPermission, private ProblemBrief $problemBrief) {}
 
-    public function index(Request $request, SearchChanges $search): Response
+    public function index(Request $request, SearchChanges $search, SuggestedChanges $suggested): Response
     {
         Gate::authorize('viewAny', ChangeRequest::class);
 
@@ -38,6 +40,7 @@ class ChangeController extends Controller
                 'implementer' => $names[$change->implementer_id] ?? null,
                 'planned_start_at' => $change->planned_start_at->toIso8601String(),
             ]),
+            'suggestions' => $suggested->handle($request->user()),
             'filters' => $filters,
             'statuses' => ChangeRequest::STATUSES,
             'types' => ChangeRequest::TYPES,
@@ -46,13 +49,15 @@ class ChangeController extends Controller
         ]);
     }
 
-    public function create(Request $request): Response
+    public function create(Request $request, ChangeFormHelp $help): Response
     {
         Gate::authorize('create', ChangeRequest::class);
 
         $problem = $request->filled('problem') ? $this->problemBrief->handle($request->user(), $request->string('problem')->value()) : null;
 
-        return Inertia::render('Change/Form', [...$this->formProps(), 'change' => null, 'problem' => ($problem['fixable'] ?? false) ? $problem : null]);
+        return Inertia::render('Change/Form', [
+            ...$this->formProps(), ...$help->handle($request->user()), 'change' => null, 'problem' => ($problem['fixable'] ?? false) ? $problem : null,
+        ]);
     }
 
     public function store(ChangeForm $request, SaveChange $save): RedirectResponse
@@ -102,6 +107,10 @@ class ChangeController extends Controller
                 'planned_end_at' => $change->planned_end_at->format('Y-m-d\TH:i'),
             ],
             'problem' => null,
+            // Only a new one is filled in.
+            'templates' => [],
+            'problems' => [],
+            'startAt' => '',
         ]);
     }
 
