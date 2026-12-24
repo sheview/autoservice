@@ -12,7 +12,8 @@ Multi-tenant, SaaS instance เดียว, ทีมพัฒนา 1-2 คน
 - Redis: cache / session / queue
 - Horizon, Pennant, spatie/laravel-permission, spatie/laravel-activitylog,
   spatie/laravel-medialibrary, maatwebsite/excel
-- Gotenberg สำหรับสร้าง PDF ทั้งหมด (ห้ามใช้ DomPDF / mPDF / TCPDF)
+- เอกสารทุกใบพิมพ์จากเบราว์เซอร์ (หน้า `print`, ผู้ใช้เลือก "บันทึกเป็น PDF" เอง) — หน้าเว็บไม่มีปุ่ม PDF
+  Gotenberg ปิดไว้ (`GOTENBERG_ENABLED=false`) ลิงก์ PDF เดิมพาไปหน้าพิมพ์ ห้ามใช้ DomPDF / mPDF / TCPDF
 - Pest สำหรับ test
 
 ## กฎเหล็ก

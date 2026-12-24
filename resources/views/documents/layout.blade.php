@@ -48,6 +48,9 @@
         <style>
             @page { size: A4; margin: 12mm 14mm; }
             @media screen { body { max-width: 182mm; margin: 12mm auto; } }
+            .print-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 6mm; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 10pt; }
+            .print-bar button { flex-shrink: 0; padding: 6px 14px; border: 0; border-radius: 4px; background: #0f766e; color: #fff; font: inherit; cursor: pointer; }
+            @media print { .print-bar { display: none; } }
         </style>
         @if ($autoPrint ?? true)
             <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
@@ -56,6 +59,12 @@
     @stack('head')
 </head>
 <body>
+    @if (! empty($forBrowser))
+        <div class="print-bar">
+            <button type="button" onclick="window.print()">{{ __('document.print_bar.button') }}</button>
+            <span>{{ __('document.print_bar.hint') }}</span>
+        </div>
+    @endif
     @yield('content')
 
     {{-- A document may print its own footer instead: @php($ownFooter = true) in it. --}}

@@ -51,7 +51,7 @@ class RoomPermitController extends Controller
         try {
             return $renderPdf->handle('documents.room-permit', $sheet->handle($roomRequest), "{$roomRequest->request_no}.pdf");
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('room-access.requests.permit.print', $roomRequest);
         }
     }
 

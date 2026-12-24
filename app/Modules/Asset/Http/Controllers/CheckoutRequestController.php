@@ -463,7 +463,7 @@ class CheckoutRequestController extends Controller
         try {
             return $renderPdf->handle('documents.checkout-request', $this->sheet($checkout, $context), "{$checkout->request_no}.pdf");
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('asset.requests.print', $checkout);
         }
     }
 
@@ -481,7 +481,7 @@ class CheckoutRequestController extends Controller
         try {
             return $renderPdf->handle('documents.delivery-note', $sheet, "DN-{$checkout->request_no}.pdf");
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('asset.requests.delivery-note.print', $checkout);
         }
     }
 

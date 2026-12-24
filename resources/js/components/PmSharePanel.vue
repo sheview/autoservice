@@ -14,7 +14,6 @@ export interface PmShare {
     id: number;
     recipient_name: string | null;
     recipient_email: string | null;
-    allow_download: boolean;
     view_count: number;
     created_by_name: string | null;
     revoked_by_name: string | null;
@@ -40,7 +39,6 @@ const form = useForm({
     recipient_name: '',
     recipient_email: '',
     days: props.shareDays,
-    allow_download: true as boolean,
     follow_latest: false as boolean,
 });
 const create = () =>
@@ -117,9 +115,6 @@ const stateClass: Record<string, string> = {
             </div>
             <div class="grid content-end gap-2 text-sm">
                 <label class="flex items-center gap-2"
-                    ><input v-model="form.allow_download" type="checkbox" class="size-4" />{{ t('pm_shares.allow_download') }}</label
-                >
-                <label class="flex items-center gap-2"
                     ><input v-model="form.follow_latest" type="checkbox" class="size-4" />{{ t('pm_shares.follow_latest') }}</label
                 >
             </div>
@@ -144,7 +139,6 @@ const stateClass: Record<string, string> = {
                         {{ share.version ? t('pm_visits.version', { version: share.version }) : t('pm_shares.latest') }} ·
                         {{ t('pm_shares.expires', { at: dateTime(share.expires_at) }) }} · {{ t('pm_shares.views', { count: share.view_count })
                         }}<template v-if="share.last_viewed_at"> · {{ t('pm_shares.last_viewed', { at: dateTime(share.last_viewed_at) }) }}</template>
-                        · {{ share.allow_download ? t('pm_shares.download_on') : t('pm_shares.download_off') }}
                     </div>
                     <div class="text-xs text-muted-foreground">
                         {{ t('pm_shares.made_by', { name: share.created_by_name ?? '-', at: dateTime(share.created_at) }) }}

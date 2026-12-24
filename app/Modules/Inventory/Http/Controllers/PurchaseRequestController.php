@@ -309,7 +309,7 @@ class PurchaseRequestController extends Controller
         try {
             return $renderPdf->handle('documents.purchase-request', $this->sheet($purchaseRequest, $context), "{$purchaseRequest->pr_no}.pdf");
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('inventory.purchase-requests.print', $purchaseRequest);
         }
     }
 

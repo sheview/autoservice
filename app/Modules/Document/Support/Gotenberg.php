@@ -9,7 +9,8 @@ use Throwable;
 
 /**
  * The client of Gotenberg (https://gotenberg.dev), the only way the app makes PDFs:
- * an HTML page goes in, an A4 PDF comes out (Chromium route).
+ * an HTML page goes in, an A4 PDF comes out (Chromium route). Switched off (services.gotenberg.enabled)
+ * it asks nothing of the server and throws PdfUnavailable: the callers show the page to print instead.
  */
 class Gotenberg
 {
@@ -30,10 +31,11 @@ class Gotenberg
      *
      * @return string the PDF bytes
      *
-     * @throws PdfUnavailable when Gotenberg cannot be reached or refuses the page
+     * @throws PdfUnavailable when Gotenberg is switched off, cannot be reached or refuses the page
      */
     public function htmlToPdf(string $html, ?string $footer = null): string
     {
+        $this->ensureEnabled();
         $url = rtrim((string) config('services.gotenberg.url'), '/').'/forms/chromium/convert/html';
 
         try {
@@ -77,6 +79,7 @@ class Gotenberg
         if (count($pdfs) === 1) {
             return $pdfs[0];
         }
+        $this->ensureEnabled();
         $url = rtrim((string) config('services.gotenberg.url'), '/').'/forms/pdfengines/merge';
 
         try {
@@ -102,5 +105,12 @@ class Gotenberg
         }
 
         return $response->body();
+    }
+
+    private function ensureEnabled(): void
+    {
+        if (! config('services.gotenberg.enabled')) {
+            throw new PdfUnavailable('Gotenberg is switched off');
+        }
     }
 }

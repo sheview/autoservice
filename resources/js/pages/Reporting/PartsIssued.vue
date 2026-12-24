@@ -72,9 +72,6 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                         <a :href="route('reporting.parts-issued.export', query)">{{ t('parts_issued.export') }}</a>
                     </Button>
                     <Button variant="outline" as-child>
-                        <a :href="route('reporting.parts-issued.pdf', query)">{{ t('parts_issued.pdf') }}</a>
-                    </Button>
-                    <Button variant="outline" as-child>
                         <a :href="route('reporting.parts-issued.print', query)" target="_blank">{{ t('parts_issued.print') }}</a>
                     </Button>
                 </div>
@@ -118,9 +115,12 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 <div><StockMovementTypeBadge :type="row.type" /></div>
                             </td>
                             <td class="px-3 py-2">
-                                <Link v-if="row.part" :href="route('inventory.parts.show', row.part.id)" class="font-mono text-xs text-primary hover:underline">{{
-                                    row.part.code
-                                }}</Link>
+                                <Link
+                                    v-if="row.part"
+                                    :href="route('inventory.parts.show', row.part.id)"
+                                    class="font-mono text-xs text-primary hover:underline"
+                                    >{{ row.part.code }}</Link
+                                >
                                 <div>{{ row.part?.name }}</div>
                                 <div v-if="row.part?.brand || row.part?.part_number" class="text-xs text-muted-foreground">
                                     {{ [row.part?.brand, row.part?.part_number].filter(Boolean).join(' ') }}
@@ -140,9 +140,12 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 </div>
                             </td>
                             <td class="px-3 py-2">
-                                <Link v-if="row.ticket" :href="route('service.tickets.show', row.ticket.ulid)" class="font-mono text-xs text-primary hover:underline">{{
-                                    row.ticket.ticket_no
-                                }}</Link>
+                                <Link
+                                    v-if="row.ticket"
+                                    :href="route('service.tickets.show', row.ticket.ulid)"
+                                    class="font-mono text-xs text-primary hover:underline"
+                                    >{{ row.ticket.ticket_no }}</Link
+                                >
                                 <span v-else class="text-xs">{{ row.reference }}</span>
                             </td>
                             <td class="px-3 py-2">

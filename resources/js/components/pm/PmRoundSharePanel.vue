@@ -14,7 +14,6 @@ export interface PmRoundShare {
     id: number;
     recipient_name: string | null;
     recipient_email: string | null;
-    allow_download: boolean;
     view_count: number;
     created_by_name: string | null;
     revoked_by_name: string | null;
@@ -41,7 +40,6 @@ const form = useForm({
     recipient_name: '',
     recipient_email: '',
     days: props.shareDays,
-    allow_download: true as boolean,
 });
 const create = () =>
     form
@@ -109,11 +107,6 @@ const stateClass: Record<string, string> = {
                 <Input id="round_days" v-model="form.days" type="number" min="1" :max="maxShareDays" required />
                 <InputError :message="form.errors.days" />
             </div>
-            <div class="grid content-end gap-2 text-sm">
-                <label class="flex items-center gap-2"
-                    ><input v-model="form.allow_download" type="checkbox" class="size-4" />{{ t('pm_shares.allow_download') }}</label
-                >
-            </div>
             <InputError
                 :message="(form.errors as Record<string, string>).share ?? (form.errors as Record<string, string>).to"
                 class="sm:col-span-2"
@@ -138,7 +131,6 @@ const stateClass: Record<string, string> = {
                         {{ t('pm_round_shares.period', { from: share.from, to: share.to }) }} ·
                         {{ t('pm_shares.expires', { at: dateTime(share.expires_at) }) }} · {{ t('pm_shares.views', { count: share.view_count })
                         }}<template v-if="share.last_viewed_at"> · {{ t('pm_shares.last_viewed', { at: dateTime(share.last_viewed_at) }) }}</template>
-                        · {{ share.allow_download ? t('pm_shares.download_on') : t('pm_shares.download_off') }}
                     </div>
                     <div class="text-xs text-muted-foreground">
                         {{ t('pm_shares.made_by', { name: share.created_by_name ?? '-', at: dateTime(share.created_at) }) }}

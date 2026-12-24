@@ -182,3 +182,20 @@ it('lets the customer print the shared report from the browser, even when downlo
     $this->travelTo('2026-02-18 00:00:01');
     $this->get("{$path}/pdf?print=1")->assertNotFound();
 });
+
+it('opens the page to print from the PDF links sent before, when the PDF service is switched off', function () {
+    ($this->move)($this->admin, 'publish');
+    $path = ($this->share)();
+    $closed = ($this->share)(['allow_download' => false]);
+    ($this->guest)();
+    config(['services.gotenberg.enabled' => false]);
+    Http::fake();
+    $itemId = $this->visit->items()->value('id');
+
+    foreach (["{$path}/pdf", "{$path}/pdf?download=1", "{$path}/equipment/{$itemId}/pdf"] as $link) {
+        expect($this->get($link)->assertOk()->getContent())->toContain('window.print()')->toContain('UPS Alpha')
+            ->not->toContain('Response Time (Office Use Only)');
+    }
+    $this->get("{$closed}/pdf?download=1")->assertNotFound();
+    Http::assertNothingSent();
+});

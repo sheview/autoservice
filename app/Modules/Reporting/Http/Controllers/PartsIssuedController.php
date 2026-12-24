@@ -83,7 +83,7 @@ class PartsIssuedController extends Controller
         try {
             return $renderPdf->handle('documents.parts-issued', $sheet, 'parts-issued.pdf');
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('reporting.parts-issued.print', $request->query());
         }
     }
 

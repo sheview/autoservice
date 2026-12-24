@@ -65,7 +65,11 @@ class PmVisitPdfController extends Controller
                 $request->boolean('download'),
             );
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            // No PDF service: the same sheet, to print from the browser.
+            return redirect()->route('maintenance.visits.sheet', array_filter([
+                'visit' => $visit, 'version' => $request->integer('version') ?: null, 'item' => $itemId,
+                'copy' => $request->input('copy') === 'customer' ? 'customer' : null, 'print' => 1,
+            ]));
         }
     }
 

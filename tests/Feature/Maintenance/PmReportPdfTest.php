@@ -204,7 +204,7 @@ it('prints the round report from the browser: the cover, then each approved shee
     Http::assertNothingSent();
 });
 
-it('says so when the PDF service cannot join the round report', function () {
+it('opens the round report to print when the PDF service cannot join it', function () {
     ($this->approve)();
     // another host: the fakes of beforeEach answer every request to the first one
     config(['services.gotenberg.url' => 'http://pdf.test']);
@@ -212,5 +212,22 @@ it('says so when the PDF service cannot join the round report', function () {
 
     $this->actingAs($this->helpdesk)->from('/pm-reports')
         ->get(route('maintenance.reports.round', ['customer_id' => $this->customer->id, 'from' => '2026-01-01', 'to' => '2026-12-31']))
-        ->assertRedirect('/pm-reports')->assertSessionHas('error', __('document.unavailable'));
+        ->assertRedirect(route('maintenance.reports.round', ['customer_id' => $this->customer->id, 'from' => '2026-01-01', 'to' => '2026-12-31', 'print' => 1]));
+});
+
+it('sends the PDF links to the page to print when the PDF service is switched off', function () {
+    ($this->approve)();
+    config(['services.gotenberg.enabled' => false]);
+    Http::fake();
+    $sheet = fn (array $with) => route('maintenance.visits.sheet', ['visit' => $this->visit->ulid] + $with + ['print' => 1]);
+
+    $this->actingAs($this->helpdesk)->get("{$this->url}/pdf")->assertRedirect($sheet([]));
+    $this->actingAs($this->helpdesk)->get("{$this->url}/pdf?version=1&copy=customer")->assertRedirect($sheet(['version' => 1, 'copy' => 'customer']));
+    $this->actingAs($this->helpdesk)->get("{$this->url}/equipment/{$this->itemA->id}/pdf")->assertRedirect($sheet(['item' => $this->itemA->id]));
+
+    // one piece of equipment only, with the button to print (or save) again
+    $page = $this->actingAs($this->helpdesk)->get($sheet(['item' => $this->itemA->id]))->assertOk()->getContent();
+    expect($page)->toContain('UPS Alpha')->not->toContain('UPS Bravo')
+        ->toContain('window.print()')->toContain(__('document.print_bar.button'));
+    Http::assertNothingSent();
 });

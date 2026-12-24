@@ -80,9 +80,6 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                         <a :href="route('room-access.report.export', query)">{{ t('room_report.export') }}</a>
                     </Button>
                     <Button variant="outline" as-child>
-                        <a :href="route('room-access.report.pdf', query)">{{ t('room_report.pdf') }}</a>
-                    </Button>
-                    <Button variant="outline" as-child>
                         <a :href="route('room-access.report.print', query)" target="_blank">{{ t('room_report.print') }}</a>
                     </Button>
                 </div>
@@ -124,13 +121,17 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                     </thead>
                     <tbody>
                         <tr v-for="row in rows.data" :key="row.id" class="border-t align-top">
-                            <td class="px-4 py-2 whitespace-nowrap">
+                            <td class="whitespace-nowrap px-4 py-2">
                                 <div>{{ dateTime(row.entered_at) }}</div>
                                 <div :class="row.exited_at ? '' : 'font-medium text-red-600'">
                                     {{ row.exited_at ? dateTime(row.exited_at) : t('room_report.still_inside') }}
                                 </div>
-                                <div v-if="row.minutes !== null" class="text-xs text-muted-foreground">{{ t('room_report.duration', { minutes: row.minutes }) }}</div>
-                                <Link :href="route('room-access.requests.show', row.ulid)" class="font-mono text-xs hover:underline">{{ row.request_no }}</Link>
+                                <div v-if="row.minutes !== null" class="text-xs text-muted-foreground">
+                                    {{ t('room_report.duration', { minutes: row.minutes }) }}
+                                </div>
+                                <Link :href="route('room-access.requests.show', row.ulid)" class="font-mono text-xs hover:underline">{{
+                                    row.request_no
+                                }}</Link>
                             </td>
                             <td class="px-4 py-2">
                                 {{ row.room }}
@@ -146,7 +147,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                             <td class="max-w-md px-4 py-2">
                                 {{ row.purpose }}
-                                <div v-if="row.work_summary" class="text-xs whitespace-pre-line text-muted-foreground">{{ row.work_summary }}</div>
+                                <div v-if="row.work_summary" class="whitespace-pre-line text-xs text-muted-foreground">{{ row.work_summary }}</div>
                             </td>
                             <td class="px-4 py-2">
                                 <div class="font-mono text-xs">{{ row.ticket ?? '' }}</div>

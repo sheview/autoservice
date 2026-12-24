@@ -16,7 +16,11 @@ return [
         ],
     ],
 
-    'unavailable' => 'ระบบสร้างไฟล์ PDF ยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง หรือใช้ปุ่ม "พิมพ์" แทน',
+    // Above a document printed from the browser (on screen only).
+    'print_bar' => [
+        'button' => 'พิมพ์ / บันทึก PDF',
+        'hint' => 'ถ้าต้องการไฟล์ PDF ให้เลือกปลายทาง (เครื่องพิมพ์) เป็น "บันทึกเป็น PDF" และปิด "ส่วนหัวและส่วนท้าย" ในหน้าต่างพิมพ์',
+    ],
 
     // The repair fee claim form of an outside technician (documents.repair-claim).
     'repair_claim' => [

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { documentDateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, FileDown, Printer } from 'lucide-vue-next';
+import { ArrowLeft, Printer } from 'lucide-vue-next';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 // The job sheet of a ticket: one A4 page printed with the browser. No app layout or navigation.
@@ -194,12 +194,6 @@ const blankRows = 2;
                 <Printer class="h-4 w-4" />
                 {{ t('ticket_print.print_now') }}
             </Button>
-            <Button v-if="!publicView" variant="outline" as-child>
-                <a :href="route('service.tickets.pdf', ticket.ulid)" target="_blank" rel="noopener">
-                    <FileDown class="h-4 w-4" />
-                    {{ t('ticket_print.pdf') }}
-                </a>
-            </Button>
             <span class="text-xs text-muted-foreground">{{ t('ticket_print.hint') }}</span>
         </div>
 
@@ -209,13 +203,13 @@ const blankRows = 2;
                     <div class="flex items-start gap-3">
                         <img v-if="logo" :src="logo" alt="" class="h-[16mm] max-w-[40mm] object-contain" />
                         <div>
-                            <p class="text-[14pt] font-bold whitespace-nowrap">{{ company }}</p>
+                            <p class="whitespace-nowrap text-[14pt] font-bold">{{ company }}</p>
                             <p class="text-[12pt] font-semibold">{{ t('ticket_print.title') }}</p>
                         </div>
                     </div>
                     <div class="flex items-start gap-3 text-right">
                         <div>
-                            <p class="font-mono text-[12pt] font-bold whitespace-nowrap">{{ ticket.ticket_no }}</p>
+                            <p class="whitespace-nowrap font-mono text-[12pt] font-bold">{{ ticket.ticket_no }}</p>
                             <p>{{ t(`tickets.statuses.${ticket.status}`) }}</p>
                         </div>
                         <!-- Track the job: at least 2.5 cm so it scans from small paper, in black and white -->

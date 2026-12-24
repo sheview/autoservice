@@ -32,7 +32,7 @@ php artisan serve          # แอป
 npm run dev                # frontend
 php artisan queue:listen   # งานเบื้องหลัง เช่น นำเข้า Excel, อีเมลสัญญาใกล้หมดอายุ
 php artisan schedule:work  # งานตามเวลา: pm:notify-upcoming (07:30), contracts:notify-expiring (08:00), inventory:notify-low-stock (08:00), tickets:notify-sla-breaches (ทุก 15 นาที)
-docker compose up -d gotenberg  # สำหรับปุ่ม PDF (ถ้าไม่มี ปุ่ม PDF จะแจ้งว่ายังไม่พร้อม และยังใช้หน้า "พิมพ์" ได้)
+docker compose up -d gotenberg  # ไม่บังคับ: เอกสารพิมพ์จากเบราว์เซอร์ ใช้เมื่อตั้ง GOTENBERG_ENABLED=true เท่านั้น
 ```
 
 รหัสผ่านทุกบัญชีคือ `password`
@@ -88,7 +88,7 @@ max_file_uploads = 20
 - ไม่มี Redis: ใช้ `CACHE_STORE=database`, `SESSION_DRIVER=database`, `QUEUE_CONNECTION=database`
 - คำสั่ง `artisan` / `composer` รันผ่าน Laravel Toolkit ของ Plesk (หรือ Scheduled Tasks แบบรันครั้งเดียว)
 - Scheduled Tasks ทุกนาที: `php artisan schedule:run` และ `php artisan queue:work --stop-when-empty --max-time=55`
-- ไม่มี Gotenberg: ปุ่ม PDF จะแจ้งว่ายังไม่พร้อม ใช้หน้า "พิมพ์" ของเบราว์เซอร์แทน
+- ไม่ต้องมี Gotenberg: เอกสารใช้หน้า "พิมพ์" ของเบราว์เซอร์ (เลือก "บันทึกเป็น PDF" ได้) และลิงก์ PDF เดิมพาไปหน้าพิมพ์
 
 ### ครั้งแรก
 

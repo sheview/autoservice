@@ -93,7 +93,7 @@ class RoomReportController extends Controller
         try {
             return $renderPdf->handle('documents.room-visits', $this->sheet($request, $report, $context), 'room-visits.pdf');
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            return redirect()->route('room-access.report.print', $request->query());
         }
     }
 

@@ -28,8 +28,10 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
-    // Every PDF is made by Gotenberg (HTML -> PDF with Chromium). See App\Modules\Document.
+    // PDFs made on the server by Gotenberg (HTML -> PDF with Chromium). See App\Modules\Document. Off: the
+    // pages offer printing only (the browser saves a PDF), and the PDF links open the page to print.
     'gotenberg' => [
+        'enabled' => (bool) env('GOTENBERG_ENABLED', false),
         'url' => env('GOTENBERG_URL', 'http://127.0.0.1:3000'),
         'timeout' => (int) env('GOTENBERG_TIMEOUT', 30),
     ],

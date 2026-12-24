@@ -18,7 +18,7 @@ import { purchaseSteps } from '@/lib/purchaseSteps';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import type { PurchaseCheckoutRow, PurchaseEventRow, PurchaseReceiptRow, PurchaseRequestRow } from '@/types/purchase';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ExternalLink, FileDown, PackagePlus, Printer, Truck } from 'lucide-vue-next';
+import { ExternalLink, PackagePlus, Printer, Truck } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 
 /**
@@ -261,11 +261,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                             <Printer class="h-4 w-4" />
                             {{ t('purchase_requests.print') }}
                         </a>
-                    </Button>
-                    <Button variant="ghost" as-child>
-                        <a :href="route('inventory.purchase-requests.pdf', request.ulid)" target="_blank" rel="noopener">{{
-                            t('purchase_requests.pdf')
-                        }}</a>
                     </Button>
                     <Button v-if="can.update" variant="outline" as-child>
                         <Link :href="route('inventory.purchase-requests.edit', request.ulid)">{{ t('common.edit') }}</Link>
@@ -722,15 +717,15 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                         <span v-if="checkout.source" class="rounded bg-muted px-1.5 text-xs">{{ t('purchase_requests.checkouts.source') }}</span>
                         <span class="flex-1" />
                         <Button v-if="checkout.printable" size="sm" variant="outline" as-child>
-                            <a :href="route('asset.requests.pdf', checkout.ulid)" target="_blank" rel="noopener">
-                                <FileDown class="h-4 w-4" />
-                                {{ t('purchase_requests.checkouts.checkout_pdf') }}
+                            <a :href="route('asset.requests.print', checkout.ulid)" target="_blank" rel="noopener">
+                                <Printer class="h-4 w-4" />
+                                {{ t('purchase_requests.checkouts.checkout_print') }}
                             </a>
                         </Button>
                         <Button v-if="checkout.delivered" size="sm" variant="outline" as-child>
-                            <a :href="route('asset.requests.delivery-note', checkout.ulid)" target="_blank" rel="noopener">
-                                <FileDown class="h-4 w-4" />
-                                {{ t('purchase_requests.checkouts.delivery_pdf') }}
+                            <a :href="route('asset.requests.delivery-note.print', checkout.ulid)" target="_blank" rel="noopener">
+                                <Printer class="h-4 w-4" />
+                                {{ t('purchase_requests.checkouts.delivery_print') }}
                             </a>
                         </Button>
                     </li>

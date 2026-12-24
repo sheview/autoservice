@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 import { shrinkImage } from '@/lib/image';
 import type { SharedData } from '@/types';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Camera, Check, CircleX, FileDown, FileSignature, PackageCheck, Printer, Trash2, Wrench } from 'lucide-vue-next';
+import { ArrowLeft, Camera, Check, CircleX, FileSignature, PackageCheck, Printer, Trash2, Wrench } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 /**
@@ -204,7 +204,7 @@ const input = 'h-12 w-full rounded-xl border border-input bg-transparent px-3 te
                         :title="t('field_link.claim_form_hint')"
                         :class="smallButton"
                     >
-                        <FileDown class="size-4" />{{ t('field_link.claim_form') }}
+                        <Printer class="size-4" />{{ t('field_link.claim_form') }}
                     </a>
                 </div>
             </div>

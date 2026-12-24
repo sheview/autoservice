@@ -10,7 +10,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CalendarClock, CalendarDays, CircleCheck, FileDown, Gauge, Printer, Timer, TriangleAlert } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, CalendarClock, CalendarDays, CircleCheck, Gauge, Printer, Timer, TriangleAlert } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 interface VisitRow {
@@ -110,14 +110,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                     <option :value="null">{{ t('pm_visits.all_customers') }}</option>
                     <option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option>
                 </select>
-                <!-- One PDF of the approved work orders of the customer within the period -->
-                <a
-                    v-if="filters.customer_id"
-                    :href="route('maintenance.reports.round', { customer_id: filters.customer_id, from: filters.from, to: filters.to })"
-                    class="shadow-xs inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm hover:bg-muted"
-                >
-                    <FileDown class="h-4 w-4" />{{ t('pm_reports.round_report') }}
-                </a>
+                <!-- One report, to print, of the approved work orders of the customer within the period -->
                 <a
                     v-if="filters.customer_id"
                     :href="route('maintenance.reports.round', { customer_id: filters.customer_id, from: filters.from, to: filters.to, print: 1 })"
@@ -316,14 +309,12 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                                 </td>
                                 <td class="px-4 py-2 text-right">
                                     <a
-                                        :href="route('maintenance.visits.pdf', visit.ulid)"
+                                        :href="route('maintenance.visits.sheet', visit.ulid)"
                                         target="_blank"
                                         rel="noopener"
                                         class="text-primary underline-offset-4 hover:underline"
                                         >{{
-                                            visit.current_version
-                                                ? t('pm_visits.version', { version: visit.current_version })
-                                                : t('pm_reports.draft_pdf')
+                                            visit.current_version ? t('pm_visits.version', { version: visit.current_version }) : t('pm_reports.draft')
                                         }}</a
                                     >
                                 </td>

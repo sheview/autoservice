@@ -173,3 +173,16 @@ it('keeps a company\'s round links away from another company', function () {
     ($this->guest)()->get(preg_replace('#/t/\d+/#', '/t/'.CompanyCodes::of($other->id).'/', $path))
         ->assertInertia(fn (Assert $page) => $page->where('report', null));
 });
+
+it('opens the page to print from the PDF links sent before, when the PDF service is switched off', function () {
+    ($this->approve)();
+    $path = ($this->share)();
+    ($this->guest)();
+    config(['services.gotenberg.enabled' => false]);
+    Http::fake();
+
+    foreach (["{$path}/pdf", "{$path}/pdf?download=1", "{$path}/visits/{$this->visit->ulid}/pdf"] as $link) {
+        expect($this->get($link)->assertOk()->getContent())->toContain('window.print()')->toContain('UPS Alpha');
+    }
+    Http::assertNothingSent();
+});

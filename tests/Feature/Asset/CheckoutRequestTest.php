@@ -647,3 +647,12 @@ it('sends parts for a job the customer pays for only once the customer approved 
     $covered->update(['parts_included' => false]);
     ($this->send)([($this->part)(1)], ['ticket_id' => $inContract->id])->assertSessionHasErrors('items');
 });
+
+it('opens the hand-over form to print when the PDF service is switched off', function () {
+    config(['services.gotenberg.enabled' => false]);
+    ($this->send)([($this->asset)($this->cables, ['qty' => 2])]);
+    $request = CheckoutRequest::sole();
+    $this->actingAs($this->admin)->post("/checkout-requests/{$request->ulid}/approve");
+
+    $this->actingAs($this->desk)->get("/checkout-requests/{$request->ulid}/pdf")->assertRedirect(route('asset.requests.print', $request->ulid));
+});

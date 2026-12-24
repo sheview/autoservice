@@ -113,23 +113,30 @@ class PmSharedRoundController extends Controller
     {
         try {
             if ($print) {
-                $printable = $this->report->printable($share->filters());
-
-                return response()->view('documents.pm-round-print', [
-                    'cover' => $printable['cover'], 'sheets' => $printable['sheets'], 'forBrowser' => true,
-                ]);
+                return $this->roundPage($share);
             }
             $made = $this->report->handle($share->filters());
         } catch (ValidationException) {
             throw new NotFoundHttpException;
         } catch (PdfUnavailable) {
-            abort(503, __('document.unavailable'));
+            // No PDF service: the same report, to print from the browser.
+            return $this->roundPage($share);
         }
 
         return response($made['pdf'], 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.$made['file'].'"',
             'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** The round as a page to print from the browser. */
+    private function roundPage(PmRoundShare $share): HttpResponse
+    {
+        $printable = $this->report->printable($share->filters());
+
+        return response()->view('documents.pm-round-print', [
+            'cover' => $printable['cover'], 'sheets' => $printable['sheets'], 'forBrowser' => true,
         ]);
     }
 
@@ -157,7 +164,7 @@ class PmSharedRoundController extends Controller
                 $download,
             );
         } catch (PdfUnavailable) {
-            abort(503, __('document.unavailable'));
+            return response()->view('documents.pm-sheet', [...$data, 'forBrowser' => true]);
         }
     }
 

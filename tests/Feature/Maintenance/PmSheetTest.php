@@ -82,7 +82,7 @@ it('leaves office use out of the customer\'s copy, and shows the same HTML on sc
 
     $screen = $this->actingAs($this->admin)->get("{$this->url}/sheet")->assertOk()->getContent();
     expect($screen)->toContain('class="screen-only')->toContain('กำลังทำ')->toContain('class="sign-block"')
-        ->toContain('@media print { .screen-only { display: none; } }')->not->toContain('window.print()');
+        ->toContain('@media print { .screen-only { display: none; } }')->not->toContain('setTimeout(() => window.print()');
 
     $this->actingAs(userWithRole('technician', tenant: createTenant('other')))->get("{$this->url}/sheet")->assertNotFound();
 });

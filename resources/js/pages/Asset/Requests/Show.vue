@@ -160,11 +160,11 @@ watch(
     { immediate: true },
 );
 const allPicked = computed(() => picked.value.length === unconfirmed.value.length);
-const togglePick = (id: number) =>
-    (picked.value = picked.value.includes(id) ? picked.value.filter((p) => p !== id) : [...picked.value, id]);
+const togglePick = (id: number) => (picked.value = picked.value.includes(id) ? picked.value.filter((p) => p !== id) : [...picked.value, id]);
 const confirmReceipt = () => {
     if (picked.value.length === 0) return;
-    if (!confirm(t(allPicked.value ? 'requests.receipt.confirm_prompt' : 'requests.receipt.confirm_some_prompt', { count: picked.value.length }))) return;
+    if (!confirm(t(allPicked.value ? 'requests.receipt.confirm_prompt' : 'requests.receipt.confirm_some_prompt', { count: picked.value.length })))
+        return;
     receiptForm.transform(() => ({ fulfillment_ids: picked.value })).post(route('asset.requests.confirm-receipt', props.request.ulid), options);
 };
 const reportIssue = () =>
@@ -215,9 +215,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                         <Button variant="outline" as-child>
                             <a :href="route('asset.requests.print', request.ulid)" target="_blank" rel="noopener">{{ t('requests.print') }}</a>
                         </Button>
-                        <Button variant="outline" as-child>
-                            <a :href="route('asset.requests.pdf', request.ulid)">{{ t('requests.pdf') }}</a>
-                        </Button>
                     </template>
                     <!-- Something handed out: the delivery note of it -->
                     <template v-if="request.items.some((item) => item.qty_fulfilled > 0)">
@@ -225,9 +222,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                             <a :href="route('asset.requests.delivery-note.print', request.ulid)" target="_blank" rel="noopener">{{
                                 t('requests.delivery_note_print')
                             }}</a>
-                        </Button>
-                        <Button variant="outline" as-child>
-                            <a :href="route('asset.requests.delivery-note', request.ulid)">{{ t('requests.delivery_note_pdf') }}</a>
                         </Button>
                     </template>
                 </div>
@@ -427,8 +421,13 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                                         <div>{{ line.item_name }}</div>
                                         <div v-if="line.note" class="text-xs text-muted-foreground">{{ line.note }}</div>
                                         <!-- What it is for, for whom, on which job; the unit it replaces -->
-                                        <div v-if="line.purpose_label || line.customer_name || line.for_internal || line.ticket" class="mt-1 flex flex-wrap gap-x-2 text-xs">
-                                            <span v-if="line.purpose_label" class="rounded bg-primary/10 px-1.5 text-primary">{{ line.purpose_label }}</span>
+                                        <div
+                                            v-if="line.purpose_label || line.customer_name || line.for_internal || line.ticket"
+                                            class="mt-1 flex flex-wrap gap-x-2 text-xs"
+                                        >
+                                            <span v-if="line.purpose_label" class="rounded bg-primary/10 px-1.5 text-primary">{{
+                                                line.purpose_label
+                                            }}</span>
                                             <span v-if="line.for_internal" class="text-muted-foreground">{{ t('item_purpose.internal') }}</span>
                                             <span v-else-if="line.customer_name" class="text-muted-foreground">{{ line.customer_name }}</span>
                                             <span v-if="line.contract" class="text-muted-foreground">{{ line.contract.contract_no }}</span>
@@ -439,10 +438,19 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                                                 >{{ line.ticket.ticket_no }}</Link
                                             >
                                         </div>
-                                        <div v-if="line.replaced_serial || line.replaced_photo_url" class="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                                            <span v-if="line.replaced_serial">{{ t('item_purpose.serial') }}: <span class="font-mono">{{ line.replaced_serial }}</span></span>
+                                        <div
+                                            v-if="line.replaced_serial || line.replaced_photo_url"
+                                            class="mt-1 flex items-center gap-2 text-xs text-muted-foreground"
+                                        >
+                                            <span v-if="line.replaced_serial"
+                                                >{{ t('item_purpose.serial') }}: <span class="font-mono">{{ line.replaced_serial }}</span></span
+                                            >
                                             <a v-if="line.replaced_photo_url" :href="line.replaced_photo_url" target="_blank" rel="noopener">
-                                                <img :src="line.replaced_photo_url" :alt="t('item_purpose.photo')" class="h-10 w-10 rounded border object-cover" />
+                                                <img
+                                                    :src="line.replaced_photo_url"
+                                                    :alt="t('item_purpose.photo')"
+                                                    class="h-10 w-10 rounded border object-cover"
+                                                />
                                             </a>
                                         </div>
                                         <div v-if="line.on_hand !== null" class="text-xs text-muted-foreground">

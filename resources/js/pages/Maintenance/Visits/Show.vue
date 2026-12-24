@@ -235,9 +235,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                     <Heading :title="heading" :description="visit.customer ?? ''" />
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <Button variant="outline" as-child>
-                        <a :href="route('maintenance.visits.pdf', visit.ulid)" target="_blank" rel="noopener">{{ t('pm_visits.pdf') }}</a>
-                    </Button>
                     <!-- Printed from the browser: works without the PDF service -->
                     <Button variant="outline" as-child>
                         <a :href="route('maintenance.visits.sheet', { visit: visit.ulid, print: 1 })" target="_blank" rel="noopener"
@@ -556,13 +553,6 @@ const textareaClass = 'shadow-xs w-full rounded-md border border-input bg-transp
                                     t('pm_visits.version_by', { name: version.approved_by_name ?? '-', at: dateTime(version.at) })
                                 }}</span>
                             </span>
-                            <a
-                                :href="route('maintenance.visits.pdf', { visit: visit.ulid, version: version.version })"
-                                target="_blank"
-                                rel="noopener"
-                                class="text-xs text-primary underline-offset-4 hover:underline"
-                                >PDF</a
-                            >
                             <a
                                 :href="route('maintenance.visits.sheet', { visit: visit.ulid, version: version.version, print: 1 })"
                                 target="_blank"

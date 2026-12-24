@@ -54,7 +54,8 @@ class PmRoundReportController extends Controller
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         } catch (PdfUnavailable) {
-            return back()->with('error', __('document.unavailable'));
+            // No PDF service: the same report, to print from the browser.
+            return redirect()->route('maintenance.reports.round', [...$request->query(), 'print' => 1]);
         }
 
         return response($made['pdf'], 200, [

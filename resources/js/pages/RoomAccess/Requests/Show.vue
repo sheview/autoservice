@@ -340,9 +340,6 @@ const decide = (value: 'approve' | 'reject' | 'ask') => {
                             copied ? t('room_permit.copied') : t('room_permit.copy')
                         }}</Button>
                         <Button size="sm" variant="outline" as-child>
-                            <a :href="route('room-access.requests.permit.pdf', request.ulid)">{{ t('room_permit.pdf') }}</a>
-                        </Button>
-                        <Button size="sm" variant="outline" as-child>
                             <a :href="route('room-access.requests.permit.print', request.ulid)" target="_blank">{{ t('room_permit.print') }}</a>
                         </Button>
                         <Button v-if="permit.can_renew" size="sm" variant="ghost" @click="renew">{{ t('room_permit.renew') }}</Button>

@@ -122,7 +122,8 @@ class PmSharedReportController extends Controller
                     $download,
                 );
             } catch (PdfUnavailable) {
-                abort(503, __('document.unavailable'));
+                // No PDF service: the same sheet, to print from the browser.
+                return response()->view('documents.pm-sheet', [...$data, 'forBrowser' => true]);
             }
         });
     }

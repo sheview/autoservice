@@ -118,7 +118,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                             <td class="px-4 py-2 text-right">
                                 <a
-                                    :href="route('maintenance.visits.pdf', report.ulid)"
+                                    :href="route('maintenance.visits.sheet', report.ulid)"
                                     target="_blank"
                                     rel="noopener"
                                     class="text-primary underline-offset-4 hover:underline"

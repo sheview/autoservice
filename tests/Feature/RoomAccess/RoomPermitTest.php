@@ -116,3 +116,11 @@ it('stops the old link when a new one is made, and every link when the request i
     auth()->logout();
     $this->get("/t/001/room-permit/{$new}")->assertInertia(fn (Assert $page) => $page->where('permit.valid', false)->where('permit.request.status', 'cancelled'));
 });
+
+it('opens the permit to print when the PDF service is switched off', function () {
+    ($this->approve)();
+    config(['services.gotenberg.enabled' => false]);
+
+    $this->actingAs($this->tech)->get("/room-access/requests/{$this->request->ulid}/permit")
+        ->assertRedirect(route('room-access.requests.permit.print', $this->request->ulid));
+});
