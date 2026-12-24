@@ -36,6 +36,7 @@ use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
 use App\Modules\Platform\Support\OpenAi;
 use App\Modules\Platform\Support\PublicUrl;
+use App\Modules\Problem\Actions\ProblemsOfTicket;
 use App\Modules\Service\Actions\DeviceSuggestions;
 use App\Modules\Service\Actions\GoodsToCollect;
 use App\Modules\Service\Actions\OpenTicket;
@@ -311,6 +312,8 @@ class TicketController extends Controller
                 'warranty_expires_on' => $device['warranty_expires_at'] ?? null,
                 'contact_email' => $ticket->contact_email,
             ] : null,
+            // The problem behind the job and its workaround, or that the device keeps coming back (staff).
+            'problems' => app(ProblemsOfTicket::class)->handle($user, $ticket->id),
             // Photos taken on the job (reported, before, after) and the customer's signature.
             'photos' => $ticket->getMedia(Ticket::PHOTOS)->map(fn ($m) => [
                 'url' => route('service.tickets.media', [$ticket, $m->id]),

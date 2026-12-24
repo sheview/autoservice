@@ -25,6 +25,7 @@ class AlertSettings
         // ticket_reported: a customer reported a problem with an asset's QR code (waits for the helpdesk).
         // ticket_field_reported: an outside technician / the customer sent something back through a ticket link.
         'repair' => ['ticket_reported', 'ticket_opened', 'ticket_field_reported', 'ticket_resolved', 'asset_in_repair'],
+        'change' => ['change_requested', 'change_approved', 'change_rejected'],
         'purchase' => ['purchase_requested', 'purchase_approved', 'purchase_rejected', 'purchase_ordered', 'purchase_received', 'purchase_cancelled'],
         // Requests to enter customers' server rooms (RoomAccess module).
         // starting_soon / overstay / approval_overdue: sent by the 15-minute check (room-access:notify).

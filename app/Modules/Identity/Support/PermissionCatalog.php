@@ -46,6 +46,10 @@ class PermissionCatalog
     public const PERMISSIONS = [
         'dashboard' => ['view'],
         'tickets' => ['view', 'create', 'update', 'assign', 'close', 'delete', 'export', 'approve'],
+        // The cause behind tickets that keep coming back.
+        'problems' => ['view', 'create', 'update'],
+        // Planned changes: approve = decide on a request (never one's own) and check its result.
+        'changes' => ['view', 'create', 'update', 'approve'],
         // PM work orders: complete = do the work and hand it in; review = check what was handed in;
         // approve = approve the report (or send it back); publish = make it the customer's report and close.
         'pm-visits' => ['view', 'create', 'update', 'complete', 'review', 'approve', 'publish', 'delete'],
@@ -104,6 +108,8 @@ class PermissionCatalog
     public const MENU = [
         'dashboard' => [null, null],
         'tickets' => ['service', 'service'],
+        'problems' => ['service', 'problem'],
+        'changes' => ['service', 'change'],
         'room-access' => ['service', 'room_access'],
         // No module: a company may read another's register through a share without keeping its own.
         'field-technicians' => ['service', null],
@@ -166,6 +172,7 @@ class PermissionCatalog
                 'platform.impersonate',
                 'dashboard.view', 'branches.view',
                 'tickets.view', 'tickets.create', 'tickets.update', 'tickets.assign',
+                'problems.view', 'problems.create', 'problems.update', 'changes.view', 'changes.create', 'changes.update',
                 'pm-visits.view', 'pm-visits.update', 'pm-visits.review', 'pm-plans.view', 'pm-plans.update', 'pm-checklists.view', 'pm-reports.view', 'pm-reports.share',
                 'ip-check.view', 'ip-check.run',
                 'assets.view', 'assets.move', 'asset-checkouts.view', 'asset-checkouts.create', 'asset-checkouts.fulfill', 'asset-checkouts.return', 'asset-categories.view', 'labels.view',
@@ -180,6 +187,7 @@ class PermissionCatalog
                 'platform.impersonate',
                 'dashboard.view', 'branches.view',
                 'tickets.view', 'tickets.update', 'tickets.close',
+                'problems.view', 'changes.view',
                 'pm-visits.view', 'pm-visits.update', 'pm-visits.complete', 'pm-plans.view', 'pm-checklists.view',
                 'ip-check.view', 'ip-check.run',
                 'assets.view', 'assets.update', 'assets.move', 'asset-checkouts.view', 'asset-checkouts.request', 'asset-checkouts.return',
@@ -214,6 +222,8 @@ class PermissionCatalog
                 'dashboard.view' => 'all',
                 'tickets.view' => 'all', 'tickets.create' => 'all', 'tickets.update' => 'all', 'tickets.assign' => 'all',
                 'tickets.close' => 'all', 'tickets.export' => 'all',
+                'problems.view' => 'all', 'problems.create' => 'all', 'problems.update' => 'all',
+                'changes.view' => 'all', 'changes.create' => 'all', 'changes.update' => 'all',
                 'pm-visits.view' => 'all', 'pm-visits.create' => 'all', 'pm-visits.update' => 'all', 'pm-visits.review' => 'all',
                 'pm-plans.view' => 'all', 'pm-plans.create' => 'all', 'pm-plans.update' => 'all',
                 'pm-checklists.view' => 'all',
@@ -242,6 +252,9 @@ class PermissionCatalog
             'grants' => [
                 'dashboard.view' => 'own',
                 'tickets.view' => 'project', 'tickets.create' => 'own', 'tickets.update' => 'own',
+                // Every known error, for its workaround.
+                'problems.view' => 'all', 'problems.create' => 'own', 'problems.update' => 'own',
+                'changes.view' => 'all', 'changes.create' => 'own', 'changes.update' => 'own',
                 'pm-visits.view' => 'project', 'pm-visits.update' => 'own', 'pm-visits.complete' => 'own',
                 'pm-plans.view' => 'branch',
                 'pm-checklists.view' => 'all',

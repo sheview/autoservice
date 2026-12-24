@@ -3,6 +3,7 @@
 namespace App\Modules\Service\Actions;
 
 use App\Modules\Asset\Actions\OwnOpenCheckouts;
+use App\Modules\Change\Actions\PendingChangeApprovals;
 use App\Modules\Identity\Actions\PendingAccountRequests;
 use App\Modules\Identity\Models\User;
 use App\Modules\Platform\Support\Modules;
@@ -15,6 +16,7 @@ use Carbon\CarbonImmutable;
  *   service.tickets.index    tickets given to them (or to one of their roles, not taken yet) still open
  *   asset.requests.index     issue/loan requests to approve, to hand out or to give back, and their own not finished yet
  *   inventory.purchase-requests.index  purchase requests waiting on them (to approve, order, receive, register)
+ *   change.changes.index     changes waiting for them to approve or to check
  *   identity.account-requests.index  people asking for an account, for who may add users
  *
  * Staff only; a customer account gets none. A count of 0 is left out.
@@ -50,6 +52,7 @@ class MyOpenWorkCounts
             'service.tickets.index' => $todo->where('kind', 'ticket')->count(),
             'asset.requests.index' => $checkouts,
             'inventory.purchase-requests.index' => $todo->where('kind', 'purchase')->count(),
+            'change.changes.index' => app(PendingChangeApprovals::class)->handle($user),
             'identity.account-requests.index' => $this->pendingAccounts->handle($user),
         ]);
     }

@@ -112,6 +112,18 @@ return [
             'title' => 'ทรัพย์สินส่งซ่อม :code',
             'body' => "ทรัพย์สิน: :name\nสถานที่: :location",
         ],
+        'change_requested' => [
+            'title' => 'Change รออนุมัติ :no',
+            'body' => "เรื่อง: :title\nประเภท: :type · ความเสี่ยง: :risk\nกำหนดทำ: :when\nผู้ขอ: :actor",
+        ],
+        'change_approved' => [
+            'title' => 'อนุมัติ Change :no',
+            'body' => "เรื่อง: :title\nกำหนดทำ: :when\nอนุมัติโดย: :actor",
+        ],
+        'change_rejected' => [
+            'title' => 'ไม่อนุมัติ Change :no',
+            'body' => "เรื่อง: :title\nเหตุผล: :note\nโดย: :actor",
+        ],
         'room_access_requested' => [
             'title' => 'คำขอเข้าห้อง Server รออนุมัติ :no',
             'body' => 'ลูกค้า: :customer

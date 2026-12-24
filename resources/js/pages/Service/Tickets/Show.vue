@@ -20,6 +20,7 @@ import TicketIpPanel from '@/components/TicketIpPanel.vue';
 import TicketItemFinder from '@/components/TicketItemFinder.vue';
 import TicketPhotos from '@/components/TicketPhotos.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
+import TicketProblemPanel, { type TicketProblems } from '@/components/TicketProblemPanel.vue';
 import TicketReviewPanel from '@/components/TicketReviewPanel.vue';
 import TicketStatusBadge from '@/components/TicketStatusBadge.vue';
 import TicketTrackingLink from '@/components/TicketTrackingLink.vue';
@@ -136,6 +137,8 @@ const props = defineProps<{
     events: TicketEvent[];
     actions: string[];
     needsComment: string[];
+    // The problem behind the job and its workaround; null = not shown to this user.
+    problems: TicketProblems | null;
     // The box that closes the job from this page; null = not now, or not by this user.
     closing: ClosingBox | null;
     assignees: { id: number; name: string }[] | null;
@@ -893,6 +896,8 @@ const stepBar = computed(() => {
                 </div>
 
                 <aside class="space-y-6">
+                    <TicketProblemPanel v-if="problems" :problems="problems" :ticket="ticket.ulid" />
+
                     <!-- Warranty: checked by staff before work starts -->
                     <section class="space-y-3 rounded-md border p-4 text-sm">
                         <div class="flex items-center justify-between gap-2">

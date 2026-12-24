@@ -44,27 +44,17 @@ const sections = computed(() =>
     }, []),
 );
 
-// Sections the user folded, remembered in this browser. The section of the page open now always
-// shows, and so does every section while the sidebar is shrunk to icons (no labels to unfold with).
-const STORAGE_KEY = 'nav.collapsed';
-const readCollapsed = (): string[] => {
-    try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    } catch {
-        return [];
-    }
+// Only the section of the page open now shows its items; the others are folded until pressed, and fold
+// again on the next page. Shrunk to icons every section shows (there are no labels to unfold with).
+type Section = { label: string | null; items: NavItem[] };
+const pressed = ref<Record<string, boolean>>({});
+const isOpen = (section: Section) =>
+    section.label === null || state.value === 'collapsed' || (pressed.value[section.label] ?? section.items.some(isActive));
+const toggle = (section: Section) => {
+    if (section.label) pressed.value[section.label] = !isOpen(section);
 };
-const collapsed = ref<string[]>(readCollapsed());
-const toggle = (label: string) => {
-    collapsed.value = collapsed.value.includes(label) ? collapsed.value.filter((l) => l !== label) : [...collapsed.value, label];
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(collapsed.value));
-    } catch {
-        // storage blocked: folding still works until the next page
-    }
-};
-const isOpen = (section: { label: string | null; items: NavItem[] }) =>
-    section.label === null || state.value === 'collapsed' || !collapsed.value.includes(section.label) || section.items.some((i) => isActive(i));
+// The open work inside a folded section, so that folding does not hide it.
+const badgeOf = (section: Section) => section.items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
 </script>
 
 <template>
@@ -74,9 +64,15 @@ const isOpen = (section: { label: string | null; items: NavItem[] }) =>
                 type="button"
                 class="w-full justify-between text-xs font-semibold text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 :aria-expanded="isOpen(section)"
-                @click="toggle(section.label)"
+                @click="toggle(section)"
             >
                 {{ section.label }}
+                <span
+                    v-if="!isOpen(section) && badgeOf(section)"
+                    class="ml-auto mr-1 rounded-full bg-rose-500 px-1.5 text-xs font-semibold tabular-nums text-white"
+                >
+                    {{ badgeOf(section) > 99 ? '99+' : badgeOf(section) }}
+                </span>
                 <ChevronDown class="transition-transform" :class="{ '-rotate-90': !isOpen(section) }" />
             </button>
         </SidebarGroupLabel>

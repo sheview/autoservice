@@ -23,6 +23,9 @@ return [
         'asset' => ['default' => true],
         'contract' => ['default' => true],
         'service' => ['default' => true],
+        // The cause behind repeating tickets, and planned changes with approval.
+        'problem' => ['default' => true],
+        'change' => ['default' => true],
         'maintenance' => ['default' => true],
         'labeling' => ['default' => true],
         'inventory' => ['default' => true],
@@ -49,6 +52,8 @@ return [
         // The user's work and the one calendar (own work, the team's PM, the server rooms).
         ['group' => 'service', 'title' => 'nav.my_work', 'route' => 'service.my-work', 'icon' => 'user-check', 'permission' => ['tickets.view', 'pm-visits.view', 'room-access.view'], 'module' => 'service', 'staff' => true],
         ['group' => 'service', 'title' => 'nav.tickets', 'route' => 'service.tickets.index', 'icon' => 'wrench', 'permission' => 'tickets.view', 'module' => 'service'],
+        ['group' => 'service', 'title' => 'nav.problems', 'route' => 'problem.problems.index', 'icon' => 'bug', 'permission' => 'problems.view', 'module' => 'problem', 'staff' => true],
+        ['group' => 'service', 'title' => 'nav.changes', 'route' => 'change.changes.index', 'icon' => 'git-pull-request-arrow', 'permission' => 'changes.view', 'module' => 'change', 'staff' => true],
         // Outside technicians: the company's own register, or one another company shares with it
         // ("or_shared": shown when the module is on OR a share gives it).
         ['group' => 'service', 'title' => 'nav.field_technicians', 'route' => 'service.field-technicians.index', 'icon' => 'user-search', 'permission' => 'field-technicians.view', 'module' => 'field_technicians', 'shared' => ['field-technicians.view'], 'or_shared' => true, 'staff' => true],
