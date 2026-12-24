@@ -2,7 +2,8 @@
 <style>
     body { font-size: 10pt; }
     .footer { display: none; }
-    .sheet { width: 100%; border: 0; table-layout: auto; }
+    /* Fixed: wide content wraps inside the page instead of stretching the sheet past the paper. */
+    .sheet { width: 100%; border: 0; table-layout: fixed; }
     .sheet > thead > tr > td, .sheet > tfoot > tr > td, .sheet > tbody > tr > td { border: 0; padding: 0; }
     .sign-space { height: 34mm; }
     .sign-block { position: fixed; bottom: 0; left: 0; right: 0; height: 32mm; background: #fff; border-top: 1px solid #000; padding-top: 2mm;
@@ -14,7 +15,11 @@
     .sign-block .lock { position: absolute; left: 0; right: 0; bottom: 0; font-size: 7pt; }
     .sign-block .line { border-bottom: 1px solid #000; height: 13mm; margin: 0 6mm; }
     .page { page-break-before: always; }
-    .head { display: flex; justify-content: space-between; gap: 8mm; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 6px; }
+    .head { display: flex; justify-content: space-between; gap: 4mm; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 6px; }
+    .head > :first-child, .head > :first-child > :last-child { min-width: 0; }
+    .head > :last-child, .head img { flex-shrink: 0; }
+    .head .company { font-size: 12.5pt; white-space: normal; }
+    .head .title { font-size: 11.5pt; }
     .head .qr { width: 22mm; text-align: center; font-size: 7pt; color: #555; }
     .head .qr svg { width: 22mm; height: 22mm; }
     .title { font-size: 12.5pt; font-weight: 700; }
@@ -39,6 +44,7 @@
     .photos img { width: 100%; height: 40mm; object-fit: cover; border: 1px solid #ccc; }
     .screen-only { position: absolute; top: 4mm; right: 4mm; }
     @media print { .screen-only { display: none; } }
-    @media screen { body { background: #e5e5e5; } .sheet-wrap { background: #fff; padding: 12mm 14mm; box-shadow: 0 0 6px rgba(0,0,0,.2); position: relative; }
+    /* On screen the paper is a full A4 page: its margins are the padding of .sheet-wrap. */
+    @media screen { body { background: #e5e5e5; max-width: 210mm; } .sheet-wrap { background: #fff; padding: 12mm 14mm; box-shadow: 0 0 6px rgba(0,0,0,.2); position: relative; }
         .sign-block { position: static; margin-top: 8mm; height: auto; } .sign-block .lock { position: static; grid-column: 1 / -1; } .sign-space { display: none; } .page { margin-top: 10mm; border-top: 2px dashed #bbb; padding-top: 10mm; } }
 </style>

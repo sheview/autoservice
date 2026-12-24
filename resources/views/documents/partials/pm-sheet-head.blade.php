@@ -2,7 +2,7 @@
 <div class="head">
     <div style="display: flex; gap: 10px; align-items: flex-start">
         @if ($logo)
-            <img src="{{ $logo }}" alt="" style="height: 16mm; max-width: 40mm; object-fit: contain">
+            <img src="{{ $logo }}" alt="" style="height: 16mm; max-width: 34mm; object-fit: contain">
         @endif
         <div>
             <div class="company">{{ $company }}</div>
