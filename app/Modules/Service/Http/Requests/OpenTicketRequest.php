@@ -7,10 +7,12 @@ use App\Modules\Contract\Actions\CoveringContracts;
 use App\Modules\Document\Support\Attachments;
 use App\Modules\Identity\Actions\DepartmentsWithPermission;
 use App\Modules\Identity\Actions\RolesWithPermission;
+use App\Modules\Platform\Actions\TicketCompanies;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Http\Controllers\TicketController;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Support\TitlePriority;
+use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
@@ -91,6 +93,11 @@ class OpenTicketRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // Someone who works in several companies says which one the ticket is for, and it must be the
+            // one open now: it may have been changed in another tab since the form was opened.
+            'company' => app(TicketCompanies::class)->handle($this->user()) === []
+                ? ['nullable', 'string']
+                : ['required', 'string', Rule::in([app(TenantContext::class)->tenant()->ulid])],
             'customer_id' => [Rule::requiredIf($this->mustGiveContract()), 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'asset_id' => ['nullable', 'integer'],
             // Checked in after(): a covering contract, or why the job is outside any contract
@@ -123,6 +130,14 @@ class OpenTicketRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'company.required' => __('ui.tickets.company_required'),
+            'company.in' => __('ui.tickets.company_changed', ['company' => app(TenantContext::class)->tenant()?->name]),
+        ];
+    }
+
     public function attributes(): array
     {
         return [...__('service.fields'), ...Attachments::attributes()];
@@ -134,7 +149,7 @@ class OpenTicketRequest extends FormRequest
      */
     public function ticketData(): array
     {
-        $data = $this->safe()->except('attachments');
+        $data = $this->safe()->except(['attachments', 'company']);
         // A contract of the system, or a job outside any (with its reference): never both; a customer
         // account gives neither (OpenTicket takes the covering contract).
         if ($this->outsideContract()) {

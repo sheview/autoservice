@@ -15,10 +15,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDevicePicks, type DevicePicks } from '@/composables/useDevicePicks';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { companyColor } from '@/lib/companyColor';
 import { t } from '@/lib/i18n';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus } from 'lucide-vue-next';
+import { Building2, Plus } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
 interface AssetOption {
@@ -55,6 +56,9 @@ interface ContactPerson {
 
 const props = defineProps<{
     preset: { asset: AssetOption | null; customer_id: number | null };
+    // For someone who works in several companies: which one is the ticket for? Empty = not asked.
+    ticketCompanies: { ulid: string; name: string; current: boolean; can_open: boolean }[];
+    chosenCompany: string | null;
     customerAccount: boolean;
     customers: { id: number; code: string; name: string }[];
     assetOptions: AssetOption[];
@@ -84,7 +88,10 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: t('tickets.create'), href: route('service.tickets.create') },
 ];
 
+const currentCompany = computed(() => props.ticketCompanies.find((company) => company.current) ?? null);
+
 const form = useForm({
+    company: props.chosenCompany,
     customer_id: props.preset.customer_id,
     asset_id: props.preset.asset?.id ?? null,
     contract_id: props.contracts[0]?.id ?? null,
@@ -110,6 +117,22 @@ const form = useForm({
     device_ip: '',
     attachments: [] as File[],
 });
+
+// The form opens once the company open now is the one chosen; choosing another moves there first.
+const mustChooseCompany = computed(() => currentCompany.value !== null && form.company !== currentCompany.value.ulid);
+const switching = ref(false);
+const chooseCompany = (company: { ulid: string; current: boolean }) => {
+    if (company.current) {
+        form.company = company.ulid;
+        form.clearErrors('company');
+        return;
+    }
+    router.post(
+        route('platform.switch-company', company.ulid),
+        { then: 'ticket' },
+        { onStart: () => (switching.value = true), onFinish: () => (switching.value = false) },
+    );
+};
 
 const devicePickOptions = useDevicePicks(() => props.devicePicks, form);
 
@@ -295,6 +318,13 @@ const submit = () => {
     }
     form.transform((data) => (outside.value ? data : { ...data, outside_contract: null, contract_ref: '' })).post(route('service.tickets.store'), {
         preserveScroll: true,
+        // Moved to another company in another tab: ask again, for the company open now.
+        onError: (errors) => {
+            if (errors.company) {
+                form.company = null;
+                window.scrollTo({ top: 0 });
+            }
+        },
     });
 };
 
@@ -354,8 +384,52 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
         <div class="p-4">
             <Heading :title="t('tickets.create')" />
 
+            <section v-if="mustChooseCompany" class="max-w-3xl space-y-4">
+                <div>
+                    <h2 class="text-lg font-semibold">{{ t('tickets.choose_company') }}</h2>
+                    <p class="text-sm text-muted-foreground">{{ t('tickets.choose_company_hint') }}</p>
+                </div>
+                <InputError :message="form.errors.company" />
+                <p v-if="preset.asset" class="text-sm text-amber-700 dark:text-amber-400">
+                    {{ t('tickets.company_loses_asset', { asset: preset.asset.asset_code }) }}
+                </p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <button
+                        v-for="company in ticketCompanies"
+                        :key="company.ulid"
+                        type="button"
+                        class="flex min-h-20 items-center gap-3 rounded-lg border p-4 text-left hover:border-primary hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
+                        :disabled="switching || !company.can_open"
+                        @click="chooseCompany(company)"
+                    >
+                        <span
+                            class="flex size-10 shrink-0 items-center justify-center rounded-full"
+                            :class="companyColor(company.ulid, ticketCompanies).badge"
+                        >
+                            <Building2 class="size-5" />
+                        </span>
+                        <span>
+                            <span class="block font-medium">{{ company.name }}</span>
+                            <span v-if="!company.can_open" class="block text-xs text-muted-foreground">{{ t('tickets.company_no_permission') }}</span>
+                            <span v-else-if="company.current" class="block text-xs text-muted-foreground">{{ t('tickets.company_current') }}</span>
+                        </span>
+                    </button>
+                </div>
+            </section>
+
+            <div v-else-if="currentCompany" class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                <span>{{ t('tickets.opening_for') }}</span>
+                <span class="rounded-full px-3 py-1 font-medium" :class="companyColor(currentCompany.ulid, ticketCompanies).badge">{{
+                    currentCompany.name
+                }}</span>
+                <button type="button" class="text-primary underline-offset-4 hover:underline" @click="form.company = null">
+                    {{ t('tickets.change_company') }}
+                </button>
+            </div>
+
             <AiDraftBox
                 v-if="can.aiDraft"
+                v-show="!mustChooseCompany"
                 class="mb-8"
                 :action="route('service.tickets.ai-draft')"
                 :title="t('ai.ticket.title')"
@@ -392,7 +466,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </template>
             </AiDraftBox>
 
-            <form class="space-y-8" @submit.prevent="submit">
+            <form v-show="!mustChooseCompany" class="space-y-8" @submit.prevent="submit">
                 <section class="grid gap-6 sm:grid-cols-2">
                     <div v-if="(customers.length || can.createCustomer) && !customerAccount" class="grid content-start gap-2 sm:col-span-2">
                         <Label for="customer_id" required>{{ t('tickets.customer') }}</Label>
@@ -669,7 +743,9 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 </section>
 
                 <div class="flex items-center gap-3">
-                    <Button :disabled="form.processing">{{ t('tickets.create') }}</Button>
+                    <Button :disabled="form.processing" class="h-auto min-h-9 whitespace-normal">{{
+                        currentCompany ? t('tickets.create_for', { company: currentCompany.name }) : t('tickets.create')
+                    }}</Button>
                     <Button variant="outline" as-child>
                         <Link :href="route('service.tickets.index')">{{ t('common.cancel') }}</Link>
                     </Button>

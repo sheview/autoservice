@@ -28,6 +28,7 @@ use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Inventory\Actions\PurchasesOfTicket;
 use App\Modules\Inventory\Actions\TicketParts;
 use App\Modules\Labeling\Actions\QrSvg;
+use App\Modules\Platform\Actions\TicketCompanies;
 use App\Modules\Platform\CrossTenant\ForwardedTickets;
 use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\CrossTenant\ShareGateway;
@@ -155,6 +156,10 @@ class TicketController extends Controller
 
         return Inertia::render('Service/Tickets/Create', [
             'preset' => ['asset' => $asset, 'customer_id' => $customerId],
+            // Someone who works in several companies says which one the ticket is for before anything
+            // else (OpenTicketRequest checks it); chosen = they just did, and were moved here for it.
+            'ticketCompanies' => fn () => app(TicketCompanies::class)->handle($user),
+            'chosenCompany' => fn () => $request->session()->get('ticket_company'),
             // Customer accounts do not pick customer, contract, source or assignee.
             'customerAccount' => $user->customer_id !== null,
             'customers' => $this->customers(),
