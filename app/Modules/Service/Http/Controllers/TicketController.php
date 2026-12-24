@@ -41,6 +41,7 @@ use App\Modules\Service\Actions\OpenTicket;
 use App\Modules\Service\Actions\PartsApprovalsOfTickets;
 use App\Modules\Service\Actions\QuickCloseTicket;
 use App\Modules\Service\Actions\SearchTickets;
+use App\Modules\Service\Actions\TicketClosingBox;
 use App\Modules\Service\Actions\TicketPendingGoods;
 use App\Modules\Service\Actions\UpdateTicket;
 use App\Modules\Service\Http\Requests\OpenTicketRequest;
@@ -99,7 +100,7 @@ class TicketController extends Controller
                 // For a datetime-local input, in the app's time zone.
                 'appointment_at' => $ticket->appointment_at?->timezone(config('app.timezone'))->format('Y-m-d\TH:i'),
                 'created_at' => $ticket->created_at->toIso8601String(),
-                // A "close" button on the row: straight to the one-page close while the job can still be closed there.
+                // A "close" button on the row: opens the closing box ("closing") while the job can still be closed.
                 'can_close' => in_array($ticket->status, QuickCloseTicket::CLOSABLE, true) && $user->can('resolve', $ticket),
                 'ready' => in_array($ticket->id, $ready, true),
             ]),
@@ -111,6 +112,12 @@ class TicketController extends Controller
                 ? $this->customersOf($this->visibleCustomerIds($user))
                 : $this->customers(),
             'dueSoonHours' => SearchTickets::DUE_SOON_HOURS,
+            // The closing box of the row pressed (?close=ulid), asked for by a partial reload.
+            'closing' => Inertia::optional(function () use ($request, $user) {
+                $ticket = SearchTickets::visibleTo(Ticket::query(), $user)->where('ulid', $request->string('close')->value())->first();
+
+                return $ticket ? app(TicketClosingBox::class)->handle($ticket, $user) : null;
+            }),
             'can' => [
                 'create' => $user->can('create', Ticket::class),
                 // The empty sheet to fill in by hand: staff only.
@@ -290,6 +297,8 @@ class TicketController extends Controller
                 ->keys()
                 ->values(),
             'needsComment' => TicketWorkflow::NEEDS_COMMENT,
+            // The box that closes the job from this page.
+            'closing' => app(TicketClosingBox::class)->handle($ticket, $user),
             // A customer's QR report waiting for the helpdesk: what decides it (MA contract, warranty).
             'review' => $ticket->status === Ticket::STATUS_PENDING_REVIEW && $canAssign ? [
                 'contracts' => array_map(fn (array $c) => ['contract_no' => $c['contract_no'], 'title' => $c['title'], 'service_window' => $c['service_window']],

@@ -8,6 +8,7 @@ use App\Modules\Identity\Models\User;
 use App\Modules\Inventory\Actions\PartsForCheckout;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Service\Actions\AssetWarranty;
+use App\Modules\Service\Actions\FinishTicket;
 use App\Modules\Service\Actions\QuickCloseTicket;
 use App\Modules\Service\Actions\RepairPresetList;
 use App\Modules\Service\Actions\TicketPendingGoods;
@@ -24,6 +25,7 @@ use Inertia\Response;
  * Closing a job on a phone, on one scrolling page (QuickCloseTicket): who may finish the job
  * (TicketPolicy::resolve — the assignee or a dispatcher) may use it. Parts are asked for on an issue
  * request sent for approval, so they need the right to ask for one (canRequestParts).
+ * At a desk the job is closed from the ticket page (finish), with fewer questions.
  */
 class TicketCloseController extends Controller
 {
@@ -115,6 +117,22 @@ class TicketCloseController extends Controller
 
         return redirect()->route('service.tickets.show', $ticket)->with('success', __('service.quick_close.done', ['no' => $ticket->ticket_no])
             .(empty($data['parts']) ? '' : ' '.__('service.quick_close.parts_requested')));
+    }
+
+    /** Closing from the ticket page (components/TicketCloseDialog.vue). */
+    public function finish(Request $request, Ticket $ticket, FinishTicket $finish): RedirectResponse
+    {
+        Gate::authorize('resolve', $ticket);
+        $data = $request->validate([
+            'cause' => ['required', 'string', 'max:5000'],
+            'approver_name' => ['required', 'string', 'max:255'],
+            'warranty_status' => ['nullable', Rule::in(Ticket::WARRANTY_STATUSES)],
+            'signed_sheet' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:'.self::PHOTO_KB],
+        ], attributes: [...__('service.quick_close.fields'), 'cause' => __('service.quick_close.solutions'), 'signed_sheet' => __('ui.photos.field')]);
+
+        $finish->handle($ticket, $request->user(), $data, $request->file('signed_sheet'));
+
+        return back()->with('success', __('service.tickets.moved.resolve'));
     }
 
     /** Parts (Inventory module) are asked for on an issue request (Asset module): staff who may ask for one. */

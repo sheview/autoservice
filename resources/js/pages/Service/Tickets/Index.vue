@@ -2,6 +2,7 @@
 import Heading from '@/components/Heading.vue';
 import Pagination from '@/components/Pagination.vue';
 import SlaBadge from '@/components/SlaBadge.vue';
+import TicketCloseDialog, { type ClosingBox } from '@/components/TicketCloseDialog.vue';
 import TicketPriorityBadge from '@/components/TicketPriorityBadge.vue';
 import TicketStatusBadge from '@/components/TicketStatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -52,6 +53,8 @@ const props = defineProps<{
     priorities: string[];
     customers: { id: number; code: string; name: string }[];
     dueSoonHours: number;
+    // Loaded when a row's "close" is pressed.
+    closing?: ClosingBox | null;
     can: { create: boolean; blankForm: boolean };
 }>();
 
@@ -59,6 +62,24 @@ const page = usePage<SharedData>();
 const breadcrumbs: BreadcrumbItem[] = [{ title: t('tickets.title'), href: route('service.tickets.index') }];
 
 const filters = useListFilters('service.tickets.index', props.filters);
+
+// The closing box of one row, opened here on the list.
+const closeOpen = ref(false);
+const closeLoading = ref<string | null>(null);
+const openClose = (ulid: string) => {
+    closeLoading.value = ulid;
+    router.reload({
+        only: ['closing'],
+        data: { close: ulid },
+        preserveUrl: true,
+        onSuccess: () => {
+            // Closed or handed on by someone else meanwhile: the list shows how it is now.
+            if (props.closing) closeOpen.value = true;
+            else router.reload();
+        },
+        onFinish: () => (closeLoading.value = null),
+    });
+};
 
 // "Ready to close" rows ticked, to mark them done at once.
 const selectable = computed(() => props.tickets.data.filter((ticket) => ticket.ready && ticket.can_close));
@@ -239,12 +260,9 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
                             </td>
                             <td class="whitespace-nowrap px-4 py-2 text-xs text-muted-foreground">{{ dateTime(ticket.created_at) }}</td>
                             <td class="px-4 py-2 text-right">
-                                <!-- Straight to the one-page close (symptoms, fix, parts, signature). -->
-                                <Button v-if="ticket.can_close" size="sm" as-child>
-                                    <Link :href="route('service.tickets.close', ticket.ulid)">
-                                        <CircleCheck class="h-4 w-4" />
-                                        {{ t('close.title') }}
-                                    </Link>
+                                <Button v-if="ticket.can_close" size="sm" :disabled="closeLoading !== null" @click="openClose(ticket.ulid)">
+                                    <CircleCheck class="h-4 w-4" />
+                                    {{ t('close.title') }}
                                 </Button>
                             </td>
                         </tr>
@@ -256,6 +274,7 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
             </div>
 
             <Pagination :paginator="tickets" />
+            <TicketCloseDialog v-if="closing" :key="closing.ulid" v-model:open="closeOpen" :box="closing" />
         </div>
     </AppLayout>
 </template>

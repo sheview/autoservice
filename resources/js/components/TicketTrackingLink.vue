@@ -23,13 +23,10 @@ const renew = () =>
 </script>
 
 <template>
-    <div class="space-y-2 rounded-md border px-3 py-2 text-sm">
-        <div class="flex items-center gap-2">
-            <Link2 class="h-4 w-4 text-muted-foreground" />
-            <span class="text-muted-foreground">{{ t('tickets.tracking_link') }}</span>
-        </div>
+    <div class="space-y-2 rounded-md border p-4 text-sm">
+        <h3 class="flex items-center gap-2 font-semibold"><Link2 class="size-4" />{{ t('tickets.tracking_link') }}</h3>
         <div class="flex flex-wrap items-center gap-2">
-            <code class="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs">{{ url }}</code>
+            <code class="w-full truncate rounded bg-muted px-2 py-1 text-xs">{{ url }}</code>
             <Button type="button" size="sm" variant="outline" @click="copy"
                 ><Copy class="h-3.5 w-3.5" />{{ copied ? t('tickets.tracking_copied') : t('tickets.tracking_copy') }}</Button
             >

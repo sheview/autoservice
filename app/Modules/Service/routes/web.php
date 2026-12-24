@@ -41,6 +41,7 @@ Route::middleware(['auth', 'verified', 'module:service'])->name('service.')->gro
     // Closing a job on a phone (one page).
     Route::get('tickets/{ticket}/close', [TicketCloseController::class, 'show'])->name('tickets.close');
     Route::post('tickets/{ticket}/close', [TicketCloseController::class, 'store'])->name('tickets.close.store');
+    Route::post('tickets/{ticket}/finish', [TicketCloseController::class, 'finish'])->name('tickets.finish');
     // The symptom and fix chips of the company.
     Route::get('settings/repair-presets', [RepairPresetController::class, 'edit'])->name('presets.edit');
     Route::put('settings/repair-presets', [RepairPresetController::class, 'update'])->name('presets.update');

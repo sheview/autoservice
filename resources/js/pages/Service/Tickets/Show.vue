@@ -13,6 +13,7 @@ import StarRating from '@/components/StarRating.vue';
 import StepProgress, { type Step } from '@/components/StepProgress.vue';
 import StockMovementTypeBadge from '@/components/StockMovementTypeBadge.vue';
 import TicketAppointment from '@/components/TicketAppointment.vue';
+import TicketCloseDialog, { type ClosingBox } from '@/components/TicketCloseDialog.vue';
 import TicketFieldLinks from '@/components/TicketFieldLinks.vue';
 import TicketForwardPanel, { type TicketForwards } from '@/components/TicketForwardPanel.vue';
 import TicketIpPanel from '@/components/TicketIpPanel.vue';
@@ -135,6 +136,8 @@ const props = defineProps<{
     events: TicketEvent[];
     actions: string[];
     needsComment: string[];
+    // The box that closes the job from this page; null = not now, or not by this user.
+    closing: ClosingBox | null;
     assignees: { id: number; name: string }[] | null;
     assigneeRoles: { name: string; label: string }[];
     assigneeDepartments: { id: number; name: string; people: number }[];
@@ -220,18 +223,21 @@ const move = useForm<{ action: string; comment: string; score: number | null; ra
 });
 const pending = ref<string | null>(null);
 // A customer closing the job scores it first (Survey module).
-const closing = ref(false);
+const scoring = ref(false);
 
+// "resolve" is the closing box.
+const closeOpen = ref(false);
+const otherActions = computed(() => props.actions.filter((action) => action !== 'resolve' || !props.closing));
 const press = (action: string) => {
     if (action === 'approve' && props.can.rateOnClose) {
         pending.value = null;
-        closing.value = true;
+        scoring.value = true;
         move.score = null;
         move.rating_comment = '';
         return;
     }
     if (props.needsComment.includes(action)) {
-        closing.value = false;
+        scoring.value = false;
         pending.value = action;
         move.comment = '';
         return;
@@ -261,7 +267,7 @@ const confirmRating = () => {
     move.comment = '';
     move.post(route('service.tickets.move', props.ticket.ulid), {
         preserveScroll: true,
-        onSuccess: () => (closing.value = false),
+        onSuccess: () => (scoring.value = false),
     });
 };
 
@@ -313,6 +319,11 @@ const report = useForm({
     approver_name: props.ticket.report?.approver_name ?? '',
 });
 const saveReport = () => report.post(route('service.tickets.report', props.ticket.ulid), { preserveScroll: true });
+// A report typed but not saved yet is saved first: the closing box starts from it.
+const openClosing = () =>
+    props.can.report && report.isDirty
+        ? report.post(route('service.tickets.report', props.ticket.ulid), { preserveScroll: true, onSuccess: () => (closeOpen.value = true) })
+        : (closeOpen.value = true);
 
 // --- on-site form for our own technician (opens the job's form in their name) -----
 const ownForm = useForm({});
@@ -507,15 +518,15 @@ const stepBar = computed(() => {
                 class="space-y-3 rounded-md border p-4"
             >
                 <div class="flex flex-wrap items-center gap-2">
-                    <!-- Warranty, report, parts, photos, signature and resolve on one page. -->
-                    <Button v-if="can.quickClose" size="sm" as-child>
-                        <Link :href="route('service.tickets.close', ticket.ulid)">
-                            <CircleCheck class="h-4 w-4" />
-                            {{ t('close.open') }}
-                        </Link>
-                    </Button>
+                    <!-- Closing the job, started or not; the sign-off on the screen is a link in it. -->
+                    <template v-if="closing">
+                        <Button size="sm" :disabled="report.processing" @click="openClosing"
+                            ><CircleCheck class="size-4" />{{ t('close.title') }}</Button
+                        >
+                        <TicketCloseDialog :key="ticket.ulid" v-model:open="closeOpen" :box="closing" />
+                    </template>
                     <Button
-                        v-for="action in actions"
+                        v-for="action in otherActions"
                         :key="action"
                         size="sm"
                         :variant="actionClass(action)"
@@ -525,7 +536,7 @@ const stepBar = computed(() => {
                         {{ t(`tickets.actions.${action}`) }}
                     </Button>
 
-                    <form v-if="assignees" class="ml-auto flex items-center gap-2" @submit.prevent="saveAssignee">
+                    <form v-if="assignees" class="flex flex-wrap items-center gap-2 sm:ml-auto" @submit.prevent="saveAssignee">
                         <label for="assignee" class="text-sm text-muted-foreground">{{ t('tickets.assignee') }}</label>
                         <AssigneeSelect
                             id="assignee"
@@ -553,7 +564,7 @@ const stepBar = computed(() => {
                 </p>
 
                 <!-- Closing: the customer scores the job first. -->
-                <form v-if="closing" class="space-y-3 rounded-md bg-muted/40 p-3" @submit.prevent="confirmRating">
+                <form v-if="scoring" class="space-y-3 rounded-md bg-muted/40 p-3" @submit.prevent="confirmRating">
                     <p class="text-sm font-medium">{{ t('ticket_survey.close_title', { no: ticket.ticket_no }) }}</p>
                     <p class="text-sm">{{ t('ticket_survey.ask') }}</p>
                     <div class="flex flex-wrap items-center gap-3">
@@ -573,7 +584,7 @@ const stepBar = computed(() => {
                     <p class="text-xs text-muted-foreground">{{ t('ticket_survey.not_done_hint') }}</p>
                     <div class="flex gap-2">
                         <Button size="sm" :disabled="move.processing || move.score === null">{{ t('ticket_survey.close_submit') }}</Button>
-                        <Button size="sm" type="button" variant="ghost" @click="closing = false">{{ t('common.cancel') }}</Button>
+                        <Button size="sm" type="button" variant="ghost" @click="scoring = false">{{ t('common.cancel') }}</Button>
                     </div>
                 </form>
 
@@ -634,9 +645,7 @@ const stepBar = computed(() => {
                         <InputError class="w-full" :message="(ownForm.errors as Record<string, string>).field_form" />
                     </section>
                     <PartsApprovals :approvals="partsApprovals" />
-                    <TicketFieldLinks v-if="fieldLinks" :ticket-ulid="ticket.ulid" :links="fieldLinks" />
                     <TicketPhotos :photos="photos" :signature="signature" :tech-signature="techSignature" />
-                    <TicketTrackingLink v-if="tracking" :ticket-ulid="ticket.ulid" :url="tracking.url" :can-renew="tracking.can_renew" />
                     <TicketAppointment :ticket-ulid="ticket.ulid" :appointment-at="ticket.appointment_at" :can-change="can.update" />
 
                     <TicketForwardPanel v-if="forwards" :ticket-ulid="ticket.ulid" :forwards="forwards" />
@@ -1134,6 +1143,9 @@ const stepBar = computed(() => {
                             <dd>{{ ticket.reporter ?? t('common.none') }} · {{ dateTime(ticket.created_at) }}</dd>
                         </div>
                     </dl>
+                    <!-- Links to send out -->
+                    <TicketFieldLinks v-if="fieldLinks" :ticket-ulid="ticket.ulid" :links="fieldLinks" />
+                    <TicketTrackingLink v-if="tracking" :ticket-ulid="ticket.ulid" :url="tracking.url" :can-renew="tracking.can_renew" />
                 </aside>
             </div>
 

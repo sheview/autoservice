@@ -131,8 +131,8 @@ const pick = (technician: Pickable) => {
             <Button size="sm" @click="review">{{ t('field_links.mark_reviewed') }}</Button>
         </div>
 
-        <form v-if="open" class="grid gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-2" @submit.prevent="create">
-            <div class="flex flex-wrap gap-4 text-sm sm:col-span-2">
+        <form v-if="open" class="grid gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-2 lg:grid-cols-1" @submit.prevent="create">
+            <div class="flex flex-wrap gap-4 text-sm sm:col-span-2 lg:col-span-1">
                 <label class="flex items-center gap-2"
                     ><input v-model="form.mode" type="radio" value="work" />{{ t('field_links.modes.work') }}</label
                 >
@@ -145,8 +145,8 @@ const pick = (technician: Pickable) => {
             </div>
             <!-- The parts the customer is asked to approve -->
             <template v-if="form.mode === 'parts'">
-                <p class="text-xs text-muted-foreground sm:col-span-2">{{ t('field_links.parts_hint') }}</p>
-                <label class="grid gap-1 text-sm sm:col-span-2">
+                <p class="text-xs text-muted-foreground sm:col-span-2 lg:col-span-1">{{ t('field_links.parts_hint') }}</p>
+                <label class="grid gap-1 text-sm sm:col-span-2 lg:col-span-1">
                     <span>{{ t('field_links.parts_request') }} <span class="text-red-600">*</span></span>
                     <textarea
                         v-model="form.parts_request"
@@ -158,7 +158,7 @@ const pick = (technician: Pickable) => {
                     />
                     <InputError :message="form.errors.parts_request" />
                 </label>
-                <label class="grid gap-1 text-sm sm:col-span-2">
+                <label class="grid gap-1 text-sm sm:col-span-2 lg:col-span-1">
                     <span>{{ t('field_links.parts_reason') }}</span>
                     <textarea
                         v-model="form.parts_reason"
@@ -169,7 +169,7 @@ const pick = (technician: Pickable) => {
                 </label>
             </template>
             <!-- Pick from the register of outside technicians -->
-            <div v-if="form.mode === 'work' && pickable" class="grid gap-2 rounded-md border bg-background p-3 text-sm sm:col-span-2">
+            <div v-if="form.mode === 'work' && pickable" class="grid gap-2 rounded-md border bg-background p-3 text-sm sm:col-span-2 lg:col-span-1">
                 <span class="flex items-center gap-2 font-medium"><UserSearch class="size-4" />{{ t('field_technicians.pick') }}</span>
                 <Input v-model="pickSearch" type="search" :placeholder="t('field_technicians.pick_search')" />
                 <p v-if="pickProvince" class="text-xs text-muted-foreground">
@@ -224,7 +224,7 @@ const pick = (technician: Pickable) => {
                 <Input v-model="form.days" type="number" min="1" max="30" class="w-20" />
                 <InputError :message="form.errors.days" />
             </label>
-            <div class="sm:col-span-2">
+            <div class="sm:col-span-2 lg:col-span-1">
                 <Button :disabled="form.processing">{{ t('field_links.create') }}</Button>
             </div>
         </form>
