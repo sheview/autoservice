@@ -19,7 +19,7 @@ interface Customer {
     name: string;
 }
 
-const props = defineProps<{ id: string; customers: Customer[]; canCreate: boolean }>();
+const props = defineProps<{ id: string; customers: Customer[]; canCreate: boolean; required?: boolean }>();
 const model = defineModel<number | null>({ required: true });
 const emit = defineEmits<{ created: [contact: { name: string; phone: string }] }>();
 
@@ -84,6 +84,7 @@ const save = () => {
                 :id="id"
                 v-model="search"
                 type="search"
+                :required="required"
                 autocomplete="off"
                 :placeholder="t('tickets.customer_search_placeholder')"
                 @focus="open = true"

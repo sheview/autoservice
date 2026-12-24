@@ -156,7 +156,7 @@ class TicketController extends Controller
 
         return Inertia::render('Service/Tickets/Create', [
             'preset' => ['asset' => $asset, 'customer_id' => $customerId],
-            // Someone who works in several companies says which one the ticket is for before anything
+            // Someone who works in several companies of our group says which one the ticket is for before anything
             // else (OpenTicketRequest checks it); chosen = they just did, and were moved here for it.
             'ticketCompanies' => fn () => app(TicketCompanies::class)->handle($user),
             'chosenCompany' => fn () => $request->session()->get('ticket_company'),

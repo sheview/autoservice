@@ -5,6 +5,7 @@ import SignaturePad from '@/components/SignaturePad.vue';
 import StarRating from '@/components/StarRating.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
+import { scrollToFirstError } from '@/lib/scrollToFirstError';
 import type { SharedData } from '@/types';
 import type { PendingGoods } from '@/types/purchase';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
@@ -208,7 +209,11 @@ const submit = () =>
             score: how.value !== 'none' && props.asksRating ? data.score : null,
             rating_comment: how.value !== 'none' && props.asksRating ? data.rating_comment : null,
         }))
-        .post(route('service.tickets.close.store', props.ticket.ulid), { forceFormData: true, preserveScroll: true });
+        .post(route('service.tickets.close.store', props.ticket.ulid), {
+            forceFormData: true,
+            preserveScroll: true,
+            onError: () => scrollToFirstError(),
+        });
 
 const chipClass = (on: boolean) => (on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background');
 const big = 'flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold transition active:scale-[0.98]';

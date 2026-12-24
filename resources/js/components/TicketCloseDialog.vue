@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { t } from '@/lib/i18n';
 import { PhotoError, prepareImage } from '@/lib/image';
+import { scrollToFirstError } from '@/lib/scrollToFirstError';
 import type { PendingGoods } from '@/types/purchase';
 import { Link, useForm } from '@inertiajs/vue3';
 import { Paperclip, X } from 'lucide-vue-next';
@@ -74,6 +75,7 @@ const submit = () =>
         forceFormData: true,
         preserveScroll: true,
         onSuccess: () => (open.value = false),
+        onError: () => scrollToFirstError(),
     });
 </script>
 

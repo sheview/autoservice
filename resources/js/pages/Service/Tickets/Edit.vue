@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { useDevicePicks, type DevicePicks } from '@/composables/useDevicePicks';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { t } from '@/lib/i18n';
+import { scrollToFirstError } from '@/lib/scrollToFirstError';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -77,7 +78,13 @@ const priority = computed(() =>
 );
 
 // Files go as multipart, which PHP only reads on POST: send a POST that says PUT.
-const submit = () => form.transform((data) => ({ ...data, _method: 'put' })).post(route('service.tickets.update', props.ticket.ulid));
+const submit = () =>
+    form
+        .transform((data) => ({ ...data, _method: 'put' }))
+        .post(route('service.tickets.update', props.ticket.ulid), {
+            preserveScroll: true,
+            onError: () => scrollToFirstError(),
+        });
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs';
 </script>

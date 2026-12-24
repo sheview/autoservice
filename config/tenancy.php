@@ -21,6 +21,7 @@ return [
     | (Platform\CrossTenant\CheckoutGroup): their staff pick one of them on the issue/loan form and
     | the request is made in that company, which approves it, hands it out and takes it back into
     | its own stock. No other company sees or asks for another's parts and assets.
+    | Whoever works in several of them is asked which one a ticket is for (Platform\Actions\TicketCompanies).
     | e.g. CHECKOUT_GROUP_COMPANIES=001,002,004
     */
     'checkout_group' => array_values(array_filter(array_map('trim', explode(',', (string) env('CHECKOUT_GROUP_COMPANIES', ''))))),

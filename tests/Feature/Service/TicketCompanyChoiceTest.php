@@ -11,6 +11,8 @@ beforeEach(function () {
     $this->tech = userWithRole('technician');
     $this->customer = createCustomer();
     $this->here = $this->main->tenant;
+    $this->group = fn (array $tenants) => config(['tenancy.checkout_group' => array_map(fn ($t) => $t->fresh()->company_code, $tenants)]);
+    ($this->group)([$this->here, $this->other]);
 });
 
 /** A job outside any contract, for a device not in the system. */
@@ -73,4 +75,43 @@ it('does not ask people with one company', function () {
     $this->actingAs($alone)->get('/tickets/create')->assertInertia(fn (Assert $page) => $page->where('ticketCompanies', []));
     $this->actingAs($alone)->post('/tickets', companyTicketPayload())->assertSessionHasNoErrors();
     expect(Ticket::count())->toBe(1);
+});
+
+it('asks only between the companies of the group', function () {
+    $outside = createTenant('outside');
+    $there = userWithRole('helpdesk', ['email' => 'outside@example.com', 'login_user_id' => $this->main->id], $outside);
+
+    $this->actingAs($this->main)->get('/tickets/create')->assertInertia(fn (Assert $page) => $page
+        ->where('ticketCompanies', fn ($companies) => collect($companies)->pluck('ulid')->sort()->values()->all()
+            === collect([$this->here->ulid, $this->other->ulid])->sort()->values()->all()));
+
+    // Working in a company outside the group: not asked.
+    $this->actingAs($this->main)->post("/switch-company/{$outside->ulid}");
+    $this->assertAuthenticatedAs($there);
+    $this->get('/tickets/create')->assertInertia(fn (Assert $page) => $page->where('ticketCompanies', []));
+
+    // Only one company of the group: not asked.
+    ($this->group)([$this->here, createTenant('third')]);
+    $this->actingAs($this->main)->get('/tickets/create')->assertInertia(fn (Assert $page) => $page->where('ticketCompanies', []));
+});
+
+it('asks a superadmin viewing as a company of the group too, and moves them', function () {
+    $superadmin = createSuperadmin();
+    $outside = createTenant('outside');
+
+    $this->actingAs($superadmin)->post("/platform/impersonation/{$this->here->ulid}")->assertRedirect(route('dashboard'));
+    $this->get('/tickets/create')->assertInertia(fn (Assert $page) => $page
+        ->where('chosenCompany', null)
+        ->has('ticketCompanies', 2)
+        ->where('ticketCompanies', fn ($companies) => collect($companies)->every('can_open', true)
+            && collect($companies)->firstWhere('current', true)['ulid'] === $this->here->ulid));
+    $this->post('/tickets', companyTicketPayload())->assertSessionHasErrors('company');
+
+    $this->post("/platform/impersonation/{$this->other->ulid}", ['then' => 'ticket'])->assertRedirect(route('service.tickets.create'));
+    $this->get('/tickets/create')->assertInertia(fn (Assert $page) => $page
+        ->where('tenant.name', $this->other->name)
+        ->where('chosenCompany', $this->other->ulid));
+
+    $this->post("/platform/impersonation/{$outside->ulid}");
+    $this->get('/tickets/create')->assertInertia(fn (Assert $page) => $page->where('ticketCompanies', []));
 });

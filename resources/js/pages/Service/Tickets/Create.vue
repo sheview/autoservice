@@ -17,8 +17,9 @@ import { useDevicePicks, type DevicePicks } from '@/composables/useDevicePicks';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { companyColor } from '@/lib/companyColor';
 import { t } from '@/lib/i18n';
-import type { BreadcrumbItem } from '@/types';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { scrollToFirstError } from '@/lib/scrollToFirstError';
+import type { BreadcrumbItem, SharedData } from '@/types';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Building2, Plus } from 'lucide-vue-next';
 import { computed, nextTick, ref, watch } from 'vue';
 
@@ -120,6 +121,8 @@ const form = useForm({
 
 // The form opens once the company open now is the one chosen; choosing another moves there first.
 const mustChooseCompany = computed(() => currentCompany.value !== null && form.company !== currentCompany.value.ulid);
+// Platform users move by viewing as the other company, staff by their own account there.
+const switchRoute = usePage<SharedData>().props.impersonation ? 'platform.impersonation.store' : 'platform.switch-company';
 const switching = ref(false);
 const chooseCompany = (company: { ulid: string; current: boolean }) => {
     if (company.current) {
@@ -128,7 +131,7 @@ const chooseCompany = (company: { ulid: string; current: boolean }) => {
         return;
     }
     router.post(
-        route('platform.switch-company', company.ulid),
+        route(switchRoute, company.ulid),
         { then: 'ticket' },
         { onStart: () => (switching.value = true), onFinish: () => (switching.value = false) },
     );
@@ -313,7 +316,7 @@ const hours = (minutes: number) => t('contracts.hours', { hours: minutes / 60 })
 const submit = () => {
     if (deviceMode.value === 'registered' && !form.asset_id) {
         form.setError('asset_id', t('tickets.asset_not_picked'));
-        document.getElementById('asset_search')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        scrollToFirstError();
         return;
     }
     form.transform((data) => (outside.value ? data : { ...data, outside_contract: null, contract_ref: '' })).post(route('service.tickets.store'), {
@@ -323,6 +326,8 @@ const submit = () => {
             if (errors.company) {
                 form.company = null;
                 window.scrollTo({ top: 0 });
+            } else {
+                scrollToFirstError();
             }
         },
     });
@@ -475,6 +480,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                             v-model="form.customer_id"
                             :customers="customers"
                             :can-create="can.createCustomer"
+                            required
                             @created="customerCreated"
                         />
                         <InputError :message="form.errors.customer_id" />
@@ -497,19 +503,19 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                     <div v-if="deviceMode === 'unregistered'" class="grid gap-6 rounded-md border p-4 sm:col-span-2 sm:grid-cols-2">
                         <div class="grid content-start gap-2 sm:col-span-2">
                             <Label for="device_name" required>{{ t('tickets.device_name') }}</Label>
-                            <Input id="device_name" v-model="form.device_name" :placeholder="t('tickets.device_name_placeholder')" />
+                            <Input id="device_name" v-model="form.device_name" required :placeholder="t('tickets.device_name_placeholder')" />
                             <QuickPicks v-model="form.device_name" :options="devicePickOptions.names" />
                             <InputError :message="form.errors.device_name" />
                         </div>
                         <div class="grid content-start gap-2">
                             <Label for="device_brand" required>{{ t('tickets.device_brand') }}</Label>
-                            <Input id="device_brand" v-model="form.device_brand" :placeholder="t('tickets.device_unknown_placeholder')" />
+                            <Input id="device_brand" v-model="form.device_brand" required :placeholder="t('tickets.device_unknown_placeholder')" />
                             <QuickPicks v-model="form.device_brand" :options="devicePickOptions.brands" />
                             <InputError :message="form.errors.device_brand" />
                         </div>
                         <div class="grid content-start gap-2">
                             <Label for="device_model" required>{{ t('tickets.device_model') }}</Label>
-                            <Input id="device_model" v-model="form.device_model" :placeholder="t('tickets.device_unknown_placeholder')" />
+                            <Input id="device_model" v-model="form.device_model" required :placeholder="t('tickets.device_unknown_placeholder')" />
                             <QuickPicks v-model="form.device_model" :options="devicePickOptions.models" />
                             <InputError :message="form.errors.device_model" />
                         </div>
@@ -518,6 +524,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                             <Input
                                 id="device_serial"
                                 v-model="form.device_serial"
+                                required
                                 class="font-mono"
                                 :placeholder="t('tickets.device_unknown_placeholder')"
                             />
@@ -565,6 +572,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                                 id="asset_search"
                                 v-model="assetSearch"
                                 type="search"
+                                required
                                 :placeholder="t('tickets.asset_search_placeholder')"
                                 autocomplete="off"
                             />

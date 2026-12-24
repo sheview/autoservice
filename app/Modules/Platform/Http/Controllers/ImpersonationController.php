@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Platform\Actions\DeleteTenant;
 use App\Modules\Platform\Actions\StartImpersonation;
 use App\Modules\Platform\Actions\StopImpersonation;
+use App\Modules\Platform\Actions\TicketCompanies;
 use App\Modules\Platform\Support\Impersonation;
 use App\Modules\Tenancy\Models\Tenant;
 use App\Modules\Tenancy\Support\Subscription;
@@ -61,9 +62,15 @@ class ImpersonationController extends Controller
         ]);
     }
 
-    public function store(Request $request, Tenant $tenant, StartImpersonation $start): RedirectResponse
+    public function store(Request $request, Tenant $tenant, StartImpersonation $start, TicketCompanies $ticketCompanies): RedirectResponse
     {
+        // Asked before moving: the choice of company on the ticket form goes on to that form there.
+        $toTicket = $request->input('then') === 'ticket' && $ticketCompanies->canOpen($request->user(), $tenant);
         $start->handle($request->user(), $tenant, $request->session());
+
+        if ($toTicket) {
+            return redirect()->route('service.tickets.create')->with('ticket_company', $tenant->ulid);
+        }
 
         return redirect()->route('dashboard');
     }
