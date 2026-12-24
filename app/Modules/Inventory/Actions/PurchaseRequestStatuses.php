@@ -14,7 +14,7 @@ class PurchaseRequestStatuses
      * @param  list<int>  $ids
      * @return array<int, array{request_no: string, status: string, reject_reason: string|null, needed_by: string|null,
      *     items: list<array{item_name: string, item_type: string|null, checkout_type: string, unit: string|null,
-     *     qty_requested: int, qty_approved: int|null, qty_fulfilled: int, qty_received: int, qty_returned: int, due_return_date: null, status: string}>}>
+     *     qty_requested: int, qty_approved: int|null, qty_fulfilled: int, qty_registered: int, qty_received: int, qty_returned: int, due_return_date: null, status: string}>}>
      */
     public function handle(array $ids): array
     {
@@ -34,6 +34,7 @@ class PurchaseRequestStatuses
                     'qty_requested' => (int) $request->quantity,
                     'qty_approved' => null,
                     'qty_fulfilled' => (int) $request->qty_issued,
+                    'qty_registered' => (int) $request->qty_registered,
                     'qty_received' => (int) $request->qty_received,
                     'qty_returned' => 0,
                     'due_return_date' => null,

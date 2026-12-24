@@ -10,6 +10,7 @@ use App\Modules\Service\Http\Controllers\TicketActionController;
 use App\Modules\Service\Http\Controllers\TicketAttachmentController;
 use App\Modules\Service\Http\Controllers\TicketCloseController;
 use App\Modules\Service\Http\Controllers\TicketController;
+use App\Modules\Service\Http\Controllers\TicketDraftController;
 use App\Modules\Service\Http\Controllers\TicketFieldLinkController;
 use App\Modules\Service\Http\Controllers\TicketPartController;
 use App\Modules\Service\Http\Controllers\TicketPrintController;
@@ -26,6 +27,7 @@ Route::middleware(['auth', 'verified', 'module:service'])->name('service.')->gro
     Route::post('my-work/events', [MyWorkController::class, 'store'])->name('my-work.events.store');
     Route::put('my-work/events/{event}', [MyWorkController::class, 'update'])->whereNumber('event')->name('my-work.events.update');
     Route::delete('my-work/events/{event}', [MyWorkController::class, 'destroy'])->whereNumber('event')->name('my-work.events.destroy');
+    Route::post('tickets/ai-draft', TicketDraftController::class)->middleware(['module:ai', 'throttle:ai'])->name('tickets.ai-draft');
     // Before the resource, or "blank-form" would be taken for a ticket.
     Route::get('tickets/blank-form', [TicketPrintController::class, 'blank'])->name('tickets.blank-form');
     Route::post('tickets/resolve-ready', [TicketActionController::class, 'resolveReady'])->name('tickets.resolve-ready');

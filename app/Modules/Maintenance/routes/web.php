@@ -2,6 +2,7 @@
 
 use App\Modules\Maintenance\Http\Controllers\PmCalendarController;
 use App\Modules\Maintenance\Http\Controllers\PmChecklistController;
+use App\Modules\Maintenance\Http\Controllers\PmChecklistDraftController;
 use App\Modules\Maintenance\Http\Controllers\PmCustomerReportController;
 use App\Modules\Maintenance\Http\Controllers\PmDashboardController;
 use App\Modules\Maintenance\Http\Controllers\PmEquipmentController;
@@ -54,6 +55,7 @@ Route::middleware('throttle:track-link')->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'module:maintenance'])->name('maintenance.')->group(function () {
+    Route::post('pm-checklists/ai-draft', PmChecklistDraftController::class)->middleware(['module:ai', 'throttle:ai'])->name('checklists.ai-draft');
     Route::post('pm-checklists/standard', [PmChecklistController::class, 'addStandard'])->name('checklists.standard');
     Route::post('pm-checklists/{checklist}/publish', [PmChecklistController::class, 'publish'])->name('checklists.publish');
     Route::post('pm-checklists/{checklist}/new-version', [PmChecklistController::class, 'newVersion'])->name('checklists.new-version');

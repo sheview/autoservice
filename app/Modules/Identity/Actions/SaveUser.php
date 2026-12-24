@@ -42,6 +42,10 @@ class SaveUser
             if (array_key_exists('login_user_id', $data)) {
                 $user->forceFill(['login_user_id' => $data['login_user_id']]);
             }
+            // A new password also ends "remember me" on every device.
+            if ($user->exists && ! empty($data['password'])) {
+                $user->setRememberToken(Str::random(60));
+            }
             $user->save();
             $user->syncRoles([$data['role']]);
 

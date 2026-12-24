@@ -5,10 +5,12 @@ namespace App\Modules\Identity\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Identity\Actions\SaveUser;
+use App\Modules\Identity\Http\Middleware\EndSessionsOfOldPassword;
 use App\Modules\Identity\Http\Requests\UserRequest;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\Support\Modules;
@@ -109,7 +111,10 @@ class UserController extends Controller
 
     public function update(UserRequest $request, User $user, SaveUser $saveUser): RedirectResponse
     {
-        $saveUser->handle($user, [...$request->validated(), 'login_user_id' => $request->loginUserId()]);
+        $saved = $saveUser->handle($user, [...$request->validated(), 'login_user_id' => $request->loginUserId()]);
+        if ($request->filled('password') && $saved->is($request->user())) {
+            EndSessionsOfOldPassword::keep($request, app(LinkedAccounts::class)->mainOf($saved));
+        }
 
         return redirect()->route('identity.users.index')->with('success', __('identity.users.updated'));
     }
@@ -134,7 +139,7 @@ class UserController extends Controller
             ] : null,
             'branches' => $this->branchOptions(),
             'departments' => Department::orderBy('name')->get(['id', 'name']),
-            'roles' => $this->roleOptions(),
+            'roles' => $this->roleOptions($user),
             'customers' => $this->customerOptions(),
             'customerRole' => PermissionCatalog::CUSTOMER_ROLE,
             'serviceLines' => User::SERVICE_LINES,
@@ -164,8 +169,14 @@ class UserController extends Controller
         return $this->modules->enabled('contract') ? $this->listCustomers->handle($withTrashed) : [];
     }
 
-    private function roleOptions(): array
+    /**
+     * Every role (the list's filter), or for the form of $user the ones that may be given, and their own.
+     */
+    private function roleOptions(User|false|null $user = false): array
     {
-        return Role::orderBy('label')->get(['name', 'label'])->toArray();
+        $roles = $user === false ? Role::orderBy('label')->get() : GrantableRoles::for(request()->user())
+            ->concat($user?->roles ?? [])->unique('id')->sortBy('label')->values();
+
+        return $roles->map(fn (Role $role) => $role->only(['name', 'label']))->all();
     }
 }

@@ -36,6 +36,15 @@ return [
         'timeout' => (int) env('GOTENBERG_TIMEOUT', 30),
     ],
 
+    // AI drafts of tickets and PM templates (Platform\Support\OpenAi), for the companies with the module
+    // "ai" on. Empty key = not offered. daily_limit: drafts a day per company.
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'model' => env('OPENAI_MODEL', 'gpt-6-luna'),
+        'timeout' => (int) env('OPENAI_TIMEOUT', 60),
+        'daily_limit' => (int) env('OPENAI_DAILY_LIMIT', 200),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -55,7 +55,8 @@ class TicketPendingGoods
                 continue;
             }
             foreach ($request['items'] as $item) {
-                $left = $item['qty_requested'] - ($item['qty_fulfilled'] ?? 0);
+                // A purchase waits for what is not in stock yet; the rest is counted above (collect, hand_out).
+                $left = $item['qty_requested'] - ($item['qty_registered'] ?? $item['qty_fulfilled'] ?? 0);
                 if ($left > 0) {
                     $pending[] = $row($request['type'] === 'purchase' ? 'purchasing' : 'hand_out', $request['request_no'], $item['item_name'], $left, $item['unit'] ?? null, $request['company']);
                 }

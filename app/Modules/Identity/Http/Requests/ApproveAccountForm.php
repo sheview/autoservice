@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Http\Requests;
 
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Platform\CrossTenant\UniqueUserEmail;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,7 +24,7 @@ class ApproveAccountForm extends FormRequest
     public function rules(): array
     {
         return [
-            'role' => ['required', 'string', Rule::exists('roles', 'name'), Rule::notIn([PermissionCatalog::CUSTOMER_ROLE])],
+            'role' => ['required', 'string', Rule::in(GrantableRoles::names($this->user())), Rule::notIn([PermissionCatalog::CUSTOMER_ROLE])],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at'),
                 ...(DataScope::of($this->user(), 'users.manage') === PermissionCatalog::SCOPE_BRANCH
                     ? [Rule::in(array_filter([$this->user()->branch_id]))] : [])],

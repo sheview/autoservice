@@ -6,6 +6,7 @@ use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Platform\CrossTenant\UniqueUserEmail;
 use App\Modules\Platform\Support\Modules;
@@ -69,7 +70,7 @@ class ImportUsers
             return $this->failed(__('identity.imports.too_many_rows', ['max' => self::MAX_ROWS]));
         }
 
-        $this->loadLookups();
+        $this->loadLookups($importer);
         // users.manage scope branch: only into the importer's own branch (or none), as in the user form.
         $ownBranchOnly = DataScope::of($importer, 'users.manage') === PermissionCatalog::SCOPE_BRANCH;
         $result = ['total' => $dataRows->count(), 'created' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => []];
@@ -195,9 +196,10 @@ class ImportUsers
         return ['created', []];
     }
 
-    private function loadLookups(): void
+    private function loadLookups(User $importer): void
     {
-        foreach (Role::get(['name', 'label']) as $role) {
+        // Only the roles the importer may give: any other reads as unknown.
+        foreach (GrantableRoles::for($importer) as $role) {
             $this->roles[mb_strtolower($role->name)] = $role->name;
             if (filled($role->label)) {
                 $this->roles[mb_strtolower($role->label)] = $role->name;

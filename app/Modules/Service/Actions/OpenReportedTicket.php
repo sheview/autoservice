@@ -9,6 +9,7 @@ use App\Modules\Platform\Actions\SendAlert;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Models\TicketEvent;
 use App\Modules\Service\Support\TicketViewLink;
+use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ class OpenReportedTicket
     {
         return DB::transaction(function () use ($assetId, $data, $photos) {
             // One report at a time per device.
-            DB::table('assets')->where('id', $assetId)->lockForUpdate()->first();
+            DB::table('assets')->where('tenant_id', app(TenantContext::class)->id())->where('id', $assetId)->lockForUpdate()->first();
             if ($running = $this->openTicketOfAsset->handle($assetId)) {
                 return ['ticket' => $running, 'created' => false];
             }

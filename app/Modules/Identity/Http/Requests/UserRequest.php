@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Http\Requests;
 
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\CrossTenant\UniqueUserEmail;
@@ -67,6 +68,13 @@ class UserRequest extends FormRequest
                 $isCustomerRole = $this->input('role') === PermissionCatalog::CUSTOMER_ROLE;
                 if ($this->filled('customer_id') !== $isCustomerRole) {
                     $validator->errors()->add($isCustomerRole ? 'customer_id' : 'role', __($isCustomerRole ? 'identity.users.customer_required' : 'identity.users.customer_role_only'));
+                }
+
+                // Not a role above one's own rights; a role left as it is, is no change.
+                $role = (string) $this->input('role');
+                if ($user?->roles->first()?->name !== $role && ($user?->is($this->user()) && ! $this->user()->can(GrantableRoles::NEEDS)
+                    || ! in_array($role, GrantableRoles::names($this->user()), true))) {
+                    $validator->errors()->add('role', __('identity.users.role_not_allowed'));
                 }
 
                 if ($user?->is($this->user()) && $this->has('is_active') && ! $this->boolean('is_active')) {

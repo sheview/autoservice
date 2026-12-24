@@ -9,6 +9,7 @@ use App\Modules\Identity\Http\Requests\UserImportRequest;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Tenancy\Models\Branch;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,7 @@ class UserImportController extends Controller
 
         return Inertia::render('Identity/Users/Import', [
             // The values the role and branch columns take.
-            'roles' => Role::orderBy('label')->get(['name', 'label'])->toArray(),
+            'roles' => GrantableRoles::for($user)->map(fn (Role $role) => $role->only(['name', 'label']))->all(),
             'branches' => Branch::orderBy('code')
                 ->when($ownBranchOnly, fn ($q) => $q->whereKey($user->branch_id))
                 ->get(['code', 'name'])->toArray(),

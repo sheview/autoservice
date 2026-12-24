@@ -218,7 +218,8 @@ class SharedPurchases
             ->where('target_type', CrossTenantLink::TARGET_PURCHASE)
             ->where(fn ($q) => $q->whereIn('source_id', $ticketIds)
                 ->orWhere(fn ($q) => $q->when(! $any, fn ($q) => $q->whereNull('source_id'))->where('created_by_id', $user->id)))
-            ->latest('id')->limit(CollectablePurchases::LIMIT)->get();
+            // All of them: CollectablePurchases cuts the list after leaving out those already handed out.
+            ->latest('id')->get();
     }
 
     /**

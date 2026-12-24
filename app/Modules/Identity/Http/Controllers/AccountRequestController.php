@@ -12,6 +12,7 @@ use App\Modules\Identity\Models\AccountRequest;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
+use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Identity\Support\Signup;
 use App\Modules\Platform\Support\PublicUrl;
@@ -73,7 +74,8 @@ class AccountRequestController extends Controller
         return Inertia::render('Identity/AccountRequests/Index', [
             'requests' => $requests,
             'filters' => $filters,
-            'roles' => Role::where('name', '!=', PermissionCatalog::CUSTOMER_ROLE)->orderBy('label')->get(['name', 'label'])->toArray(),
+            'roles' => GrantableRoles::for($user)->where('name', '!=', PermissionCatalog::CUSTOMER_ROLE)
+                ->map(fn (Role $role) => $role->only(['name', 'label']))->values()->all(),
             'branches' => Branch::orderBy('name')
                 ->when($ownBranchOnly, fn ($q) => $q->whereKey($user->branch_id))
                 ->get(['id', 'name'])->toArray(),

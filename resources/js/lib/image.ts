@@ -24,9 +24,9 @@ const decode = (file: File): Promise<HTMLImageElement> =>
  * Like shrinkImage, but a file that is not a picture or cannot be opened is refused with a
  * PhotoError instead of being sent. Longest side `max` px, JPEG at 0.8 (about 300-500 KB from a
  * phone camera), on white (a transparent PNG would turn black). A picture already small enough
- * is kept as it is when that is smaller. HEIC from an iPhone is converted when the browser opens it.
+ * is kept as it is when that is smaller and of a type in `asIs`. HEIC from an iPhone is converted when the browser opens it.
  */
-export const prepareImage = async (file: File, max = 1600): Promise<File> => {
+export const prepareImage = async (file: File, max = 1600, asIs = SENT_AS_IS): Promise<File> => {
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name)) {
         throw new PhotoError(t('photos.not_image', { name: file.name }));
     }
@@ -53,7 +53,7 @@ export const prepareImage = async (file: File, max = 1600): Promise<File> => {
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
     if (!blob) throw new PhotoError(t('photos.unreadable', { name: file.name }));
-    if (scale === 1 && SENT_AS_IS.includes(file.type) && file.size <= blob.size) return file;
+    if (scale === 1 && asIs.includes(file.type) && file.size <= blob.size) return file;
 
     return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
 };

@@ -2,7 +2,9 @@
 
 use App\Modules\Asset\Models\CheckoutFulfillment;
 use App\Modules\Asset\Models\CheckoutRequest;
+use App\Modules\Inventory\Actions\CollectablePurchases;
 use App\Modules\Inventory\Models\PurchaseRequest;
+use App\Modules\Platform\Models\CrossTenantLink;
 use App\Modules\Service\Actions\AssignTicket;
 use App\Modules\Service\Models\Ticket;
 use App\Modules\Service\Notifications\GoodsArrived;
@@ -208,4 +210,23 @@ it('shows and does nothing for a ticket of another company', function () {
     $this->actingAs($other)->get("/purchase-requests/create?ticket={$this->ticket->id}")->assertInertia(fn (Assert $page) => $page->where('ticket', null));
     $this->actingAs($other)->get("/tickets/{$this->ticket->ulid}")->assertNotFound();
     $this->actingAs($other)->post("/tickets/{$this->ticket->ulid}/move", ['action' => 'resolve'])->assertNotFound();
+});
+
+it('counts goods of the central purchaser once, and never drops old ones behind newer purchases', function () {
+    $b = createTenant('beta');
+    $adminB = userWithRole('admin_company', ['name' => 'Admin B'], $b);
+    config(['tenancy.checkout_group' => array_map(fn ($t) => $t->fresh()->company_code, [$this->tenant, $b]), 'tenancy.checkout_group_purchaser' => $b->fresh()->company_code]);
+    ($this->ask)($this->desk, ['quantity' => 2]);
+    ($this->arrive)(asTenant($b, fn () => PurchaseRequest::sole()), $adminB, 1);
+
+    // One of two came: one to take out, one still to come.
+    $pending = collect($this->actingAs($this->tech)->get("/tickets/{$this->ticket->ulid}")->viewData('page')['props']['pendingGoods']);
+    expect($pending->map(fn (array $row) => $row['step'].' '.$row['item'])->sort()->values()->all())
+        ->toBe(['collect SSD 480GB × 1 ชิ้น', 'purchasing SSD 480GB × 1 ชิ้น']);
+
+    $link = CrossTenantLink::where('target_type', CrossTenantLink::TARGET_PURCHASE)->sole();
+    foreach (range(1, CollectablePurchases::LIMIT) as $i) {
+        $link->replicate()->fill(['target_id' => 900000 + $i])->save();
+    }
+    expect(($this->toCollect)($this->desk))->toHaveCount(1);
 });

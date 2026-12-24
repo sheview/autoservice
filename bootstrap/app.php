@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Modules\Identity\Http\Middleware\EndSessionsOfOldPassword;
 use App\Modules\Identity\Http\Middleware\EndSsoSession;
 use App\Modules\Platform\Http\Middleware\ApplySessionTimeout;
 use App\Modules\Platform\Http\Middleware\EnsureModuleEnabled;
@@ -48,6 +49,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             // A Keycloak session ended there ends here too (before anything runs as the user).
             EndSsoSession::class,
+            // A changed password signs out the account's other sessions.
+            EndSessionsOfOldPassword::class,
             ResolveTenant::class,
             EnforceSubscription::class,
             LogImpersonatedRequests::class,

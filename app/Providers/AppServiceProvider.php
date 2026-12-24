@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Modules\Tenancy\Support\TenantContext;
 use App\Validation\Validator;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -74,6 +75,16 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('signup', fn (Request $request) => [
             Limit::perMinute(20)->by('ip:'.$request->ip()),
             Limit::perHour(200)->by('ip:'.$request->ip()),
+        ]);
+        // Forgotten passwords: a whole office may share one address, nobody asks in a stream.
+        RateLimiter::for('password-reset', fn (Request $request) => [
+            Limit::perMinute(10)->by('ip:'.$request->ip()),
+            Limit::perHour(60)->by('ip:'.$request->ip()),
+        ]);
+        // Each AI draft costs money: per person, and per company a day.
+        RateLimiter::for('ai', fn (Request $request) => [
+            Limit::perMinute(10)->by('user:'.$request->user()?->id),
+            Limit::perDay((int) config('services.openai.daily_limit'))->by('company:'.app(TenantContext::class)->id()),
         ]);
         RateLimiter::for('qr-report', fn (Request $request) => [
             Limit::perMinute(3)->by('ip:'.$request->ip()),

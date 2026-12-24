@@ -33,6 +33,7 @@ use App\Modules\Platform\CrossTenant\SharedRequests;
 use App\Modules\Platform\CrossTenant\ShareGateway;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Platform\Support\Money;
+use App\Modules\Platform\Support\OpenAi;
 use App\Modules\Platform\Support\PublicUrl;
 use App\Modules\Service\Actions\DeviceSuggestions;
 use App\Modules\Service\Actions\GoodsToCollect;
@@ -167,6 +168,7 @@ class TicketController extends Controller
                 : [],
             // Adding what is missing on the spot: the same permissions as on their own pages.
             'can' => [
+                'aiDraft' => app(OpenAi::class)->offeredTo($user),
                 'createCustomer' => $this->modules->enabled('contract') && $user->customer_id === null && $user->can('customers.create'),
                 'createContract' => $this->modules->enabled('contract') && $user->customer_id === null && $user->can('contracts.create'),
             ],

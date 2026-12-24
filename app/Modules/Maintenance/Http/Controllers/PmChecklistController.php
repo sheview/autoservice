@@ -18,6 +18,7 @@ use App\Modules\Maintenance\Models\PmChecklist;
 use App\Modules\Maintenance\Models\PmTemplateAssignment;
 use App\Modules\Maintenance\Support\ChecklistItems;
 use App\Modules\Platform\Support\Modules;
+use App\Modules\Platform\Support\OpenAi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -184,7 +185,10 @@ class PmChecklistController extends Controller
             'blocks' => PmChecklist::BLOCKS,
             'serviceLines' => PmChecklist::SERVICE_LINES,
             'limits' => ['rows' => ChecklistItems::MAX_ROWS, 'columns' => ChecklistItems::MAX_COLUMNS, 'items' => ChecklistItems::MAX_ITEMS],
-            'can' => ['manage' => request()->user()->can('pm-checklists.manage')],
+            'can' => [
+                'manage' => request()->user()->can('pm-checklists.manage'),
+                'aiDraft' => app(OpenAi::class)->offeredTo(request()->user()),
+            ],
         ];
     }
 

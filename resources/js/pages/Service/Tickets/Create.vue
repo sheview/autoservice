@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiDraftBox from '@/components/AiDraftBox.vue';
 import AssigneeSelect from '@/components/AssigneeSelect.vue';
 import AttachmentPicker from '@/components/AttachmentPicker.vue';
 import CustomerPicker from '@/components/CustomerPicker.vue';
@@ -18,7 +19,7 @@ import { t } from '@/lib/i18n';
 import type { BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 interface AssetOption {
     id: number;
@@ -60,7 +61,7 @@ const props = defineProps<{
     contracts: CoveringContract[];
     // The customer's running projects (labels) when a device is picked, whether or not they cover it.
     customerContracts: string[];
-    can: { createCustomer: boolean; createContract: boolean };
+    can: { aiDraft: boolean; createCustomer: boolean; createContract: boolean };
     serviceWindows: string[];
     assignees: { id: number; name: string }[];
     assigneeRoles: { name: string; label: string }[];
@@ -221,6 +222,63 @@ watch(
 
 const contract = computed(() => (outside.value ? null : (props.contracts.find((c) => c.id === form.contract_id) ?? null)));
 
+// The form filled in by AI from what was told: only what it found, for the user to check.
+interface TicketDraft {
+    fields: Record<
+        | 'title'
+        | 'description'
+        | 'contact_name'
+        | 'contact_phone'
+        | 'device_name'
+        | 'device_brand'
+        | 'device_model'
+        | 'device_serial'
+        | 'device_location'
+        | 'device_ip'
+        | 'source',
+        string | null
+    >;
+    said_customer: string | null;
+    customer: { id: number; name: string } | null;
+    customers: { id: number; name: string }[];
+    asset: AssetOption | null;
+    assets: AssetOption[];
+    assignee_id: number | null;
+}
+const draft = ref<TicketDraft | null>(null);
+const takeAsset = async (asset: AssetOption) => {
+    deviceMode.value = 'registered';
+    await nextTick();
+    pickAsset(asset);
+};
+// Counted so the title picker, which reads its title only when it opens, opens again on the drafted one.
+const drafts = ref(0);
+const applyDraft = async (found: TicketDraft, images: File[]) => {
+    draft.value = found;
+    form.clearErrors();
+    const { fields } = found;
+    if (fields.contact_name || fields.contact_phone) {
+        contactMode.value = 'manual';
+        contactId.value = null;
+    }
+    for (const [field, value] of Object.entries(fields) as [keyof TicketDraft['fields'], string | null][]) {
+        if (value) form[field] = value;
+    }
+    if (found.assignee_id) {
+        form.assignee_id = found.assignee_id;
+        form.assignee_role = null;
+        form.assignee_department_id = null;
+    }
+    drafts.value++;
+    // The pictures shown to the AI go with the ticket too (at most 10 files, as AttachmentPicker).
+    form.attachments = [...form.attachments, ...images.filter((image) => !form.attachments.includes(image))].slice(0, 10);
+    if (found.customer) form.customer_id = found.customer.id;
+    if (found.asset) await takeAsset(found.asset);
+    // Not known by serial or code: described by hand, unless one is picked already.
+    else if (!selectedAsset.value && (fields.device_name || fields.device_brand || fields.device_model || fields.device_serial))
+        deviceMode.value = 'unregistered';
+};
+
 // The priority comes from the title (the server sets it the same way): shown, not picked.
 const priority = computed(() => props.titlePriorities[form.title.trim()] ?? props.defaultPriority);
 const sla = computed(() => contract.value?.slas[priority.value] ?? null);
@@ -295,6 +353,44 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
 
         <div class="p-4">
             <Heading :title="t('tickets.create')" />
+
+            <AiDraftBox
+                v-if="can.aiDraft"
+                class="mb-8"
+                :action="route('service.tickets.ai-draft')"
+                :title="t('ai.ticket.title')"
+                :hint="t('ai.ticket.hint')"
+                :placeholder="t('ai.ticket.placeholder')"
+                :apply="applyDraft"
+            >
+                <template v-if="draft">
+                    <div v-if="draft.customers.length && !form.customer_id" class="grid gap-2 text-sm">
+                        <p>{{ t('ai.ticket.pick_customer') }}</p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button
+                                v-for="customer in draft.customers"
+                                :key="customer.id"
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                @click="form.customer_id = customer.id"
+                                >{{ customer.name }}</Button
+                            >
+                        </div>
+                    </div>
+                    <p v-else-if="draft.said_customer && !form.customer_id" class="text-sm">
+                        {{ t('ai.ticket.no_customer', { name: draft.said_customer }) }}
+                    </p>
+                    <div v-if="draft.assets.length && !selectedAsset" class="grid gap-2 text-sm">
+                        <p>{{ t('ai.ticket.pick_asset') }}</p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button v-for="asset in draft.assets" :key="asset.id" type="button" size="sm" variant="outline" @click="takeAsset(asset)">
+                                {{ asset.asset_code }} · {{ asset.name }}
+                            </Button>
+                        </div>
+                    </div>
+                </template>
+            </AiDraftBox>
 
             <form class="space-y-8" @submit.prevent="submit">
                 <section class="grid gap-6 sm:grid-cols-2">
@@ -475,7 +571,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px
                 <section class="grid gap-6 sm:grid-cols-2">
                     <div class="grid content-start gap-2 sm:col-span-2">
                         <Label for="title" required>{{ t('tickets.title_field') }}</Label>
-                        <TicketTitlePicker v-model="form.title" />
+                        <TicketTitlePicker :key="drafts" v-model="form.title" />
                         <InputError :message="form.errors.title" />
                     </div>
 

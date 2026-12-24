@@ -27,7 +27,7 @@ class QuickCustomerRequest extends CustomerRequest
         }]] + parent::rules();
     }
 
-    private static function plainName(string $name): string
+    public static function plainName(string $name): string
     {
         // "ํา" typed as two characters is the same letter as "ำ".
         $whole = SimilarText::normalize(str_replace("\u{0E4D}\u{0E32}", "\u{0E33}", $name));

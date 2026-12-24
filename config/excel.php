@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Maatwebsite\Excel\DefaultValueBinder;
+use App\Modules\Platform\Support\SafeValueBinder;
 use Maatwebsite\Excel\Excel;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 
@@ -239,7 +239,7 @@ return [
     |
     */
     'value_binder' => [
-        'default' => DefaultValueBinder::class,
+        'default' => SafeValueBinder::class,
     ],
 
     'cache' => [

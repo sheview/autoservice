@@ -8,6 +8,7 @@ use App\Modules\Maintenance\Models\PmSignature;
 use App\Modules\Maintenance\Models\PmVisit;
 use App\Modules\Maintenance\Models\PmVisitItem;
 use App\Modules\Maintenance\Support\PmNumber;
+use App\Modules\Platform\Support\SafeValueBinder;
 use App\Modules\Tenancy\Support\CompanyProfile;
 use App\Modules\Tenancy\Support\TenantContext;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -61,6 +62,7 @@ class ExportPmResultSheet
         $month = $visit->due_on->locale('th');
 
         $book = new Spreadsheet;
+        $book->setValueBinder(new SafeValueBinder); // names and notes are text, never formulas
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('PM');
         $book->getDefaultStyle()->getFont()->setName('TH Sarabun New')->setSize(14);

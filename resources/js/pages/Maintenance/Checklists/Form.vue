@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiDraftBox from '@/components/AiDraftBox.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PmField from '@/components/pm/PmField.vue';
@@ -8,7 +9,16 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
-import { emptyAnswer, PASS_FAIL, sectionsOf, type Answer, type PassFail, type RepeatColumn, type TablePart, type TemplateField } from '@/lib/pmTemplate';
+import {
+    emptyAnswer,
+    PASS_FAIL,
+    sectionsOf,
+    type Answer,
+    type PassFail,
+    type RepeatColumn,
+    type TablePart,
+    type TemplateField,
+} from '@/lib/pmTemplate';
 import type { BreadcrumbItem, SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-vue-next';
@@ -45,7 +55,7 @@ const props = defineProps<{
     blocks: string[];
     serviceLines: string[];
     limits: { rows: number; columns: number; items: number };
-    can: { manage: boolean };
+    can: { manage: boolean; aiDraft: boolean };
 }>();
 
 const page = usePage<SharedData>();
@@ -142,6 +152,16 @@ const setRepeatFrom = (item: TemplateField, from: string) =>
 // A repeat table counts its rows from a number field above it.
 const numberFieldsBefore = (index: number) => form.items.slice(0, index).filter((i) => i.type === 'number' || i.type === 'measure');
 
+// --- drafted by AI: fields to check and change, nothing is saved ---
+const confirmReplace = () => !form.items.some((item) => item.label.trim() !== '') || confirm(t('ai.checklist.replace'));
+const applyDraft = (draft: { name: string; service_line: string | null; items: TemplateField[] }) => {
+    form.clearErrors();
+    if (!form.name.trim()) form.name = draft.name;
+    form.service_line ??= draft.service_line;
+    form.items = draft.items;
+    preview.value = false;
+};
+
 // --- assignments ---
 const addAssignment = () => form.assignments.push({ asset_category_id: null, asset_brand_id: null, asset_model_id: null });
 const modelsFor = (assignment: Assignment) =>
@@ -221,6 +241,16 @@ const statusClass: Record<string, string> = {
                 {{ t('pm_checklists.read_only') }}
             </p>
             <InputError :message="errors.template" />
+
+            <AiDraftBox
+                v-if="can.aiDraft && editable"
+                :action="route('maintenance.checklists.ai-draft')"
+                :title="t('ai.checklist.title')"
+                :hint="t('ai.checklist.hint')"
+                :placeholder="t('ai.checklist.placeholder')"
+                :confirm="confirmReplace"
+                :apply="applyDraft"
+            />
 
             <div class="grid gap-6 lg:grid-cols-[1fr_18rem]">
                 <form class="min-w-0 space-y-8" @submit.prevent="submit(false)">
