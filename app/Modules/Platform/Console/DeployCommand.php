@@ -9,7 +9,8 @@ use Illuminate\Console\Command;
  * Everything to run once new code is in place (after composer install and npm run build), in
  * order, stopping at the first step that fails: the old caches cleared, migrations, permissions
  * (platform:sync-permissions), the training company (SampleCompanySeeder, skipped when it is
- * there), and in production the caches built again. Production goes into maintenance mode
+ * there), and in production the caches built again, the config one readable by its owner only (it
+ * holds the passwords and keys of .env). Production goes into maintenance mode
  * meanwhile and always comes back out, even after a failed step.
  *
  * On Plesk: Git → "Additional deployment actions" → php artisan platform:deploy
@@ -38,6 +39,7 @@ class DeployCommand extends Command
                 }
             }
         } finally {
+            self::protectConfigCache($this->laravel->getCachedConfigPath());
             if ($production) {
                 $this->call('up');
             }
@@ -46,6 +48,14 @@ class DeployCommand extends Command
         $this->components->info('Deploy finished.');
 
         return self::SUCCESS;
+    }
+
+    /** Laravel writes it readable by every account of the server. */
+    public static function protectConfigCache(string $path): void
+    {
+        if (is_file($path)) {
+            chmod($path, 0600);
+        }
     }
 
     /**
