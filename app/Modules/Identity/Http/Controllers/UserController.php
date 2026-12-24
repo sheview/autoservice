@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Contract\Actions\ListCustomers;
 use App\Modules\Identity\Actions\SaveUser;
+use App\Modules\Identity\Exports\UsersExport;
 use App\Modules\Identity\Http\Middleware\EndSessionsOfOldPassword;
 use App\Modules\Identity\Http\Requests\UserRequest;
 use App\Modules\Identity\Models\Role;
@@ -16,11 +17,14 @@ use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Tenancy\Models\Branch;
 use App\Modules\Tenancy\Models\Department;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserController extends Controller
 {
@@ -35,33 +39,13 @@ class UserController extends Controller
     {
         Gate::authorize('viewAny', User::class);
 
-        $filters = [
-            'search' => $request->string('search')->trim()->value(),
-            'branch_id' => $request->integer('branch_id') ?: null,
-            'department_id' => $request->integer('department_id') ?: null,
-            'role' => $request->string('role')->value() ?: null,
-            'status' => $request->string('status')->value() ?: null,
-            'sort' => in_array($request->input('sort'), self::SORTABLE, true) ? $request->input('sort') : 'name',
-            'direction' => $request->input('direction') === 'desc' ? 'desc' : 'asc',
-        ];
+        $filters = $this->filters($request);
 
         $customerNames = collect($this->customerOptions(withTrashed: true))->pluck('name', 'id');
         $viewer = $request->user();
 
-        // Within the viewer's users.view: their branch (and users of none), or only themself.
-        $users = DataScope::constrain(User::query(), $viewer, 'users.view', customer: null,
-            own: fn ($q) => $q->whereKey($viewer->id))
+        $users = $this->filtered($viewer, $filters)
             ->with(['branch:id,name', 'department:id,name', 'roles:id,name,label'])
-            ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($q) => $q
-                ->where('name', 'like', "%{$filters['search']}%")
-                ->orWhere('email', 'like', "%{$filters['search']}%")
-                ->orWhere('employee_code', 'like', "%{$filters['search']}%")))
-            ->when($filters['branch_id'], fn ($q, $id) => $q->where('branch_id', $id))
-            ->when($filters['department_id'], fn ($q, $id) => $q->where('department_id', $id))
-            ->when($filters['role'], fn ($q, $role) => $q->role($role))
-            ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
-            ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false))
-            ->orderBy($filters['sort'], $filters['direction'])
             ->paginate(20)
             ->withQueryString()
             ->through(fn (User $user) => [
@@ -86,6 +70,24 @@ class UserController extends Controller
             'roles' => $this->roleOptions(),
             'can' => ['create' => $viewer->can('create', User::class)],
         ]);
+    }
+
+    /**
+     * The list as Excel: the same search, filters and sort as on screen, all pages. It holds what the
+     * form shows (phone, main account), so it needs users.manage and only has the users within it.
+     */
+    public function export(Request $request): BinaryFileResponse
+    {
+        Gate::authorize('viewAny', User::class);
+        Gate::authorize('create', User::class);
+
+        $manager = $request->user();
+        $query = DataScope::constrain($this->filtered($manager, $this->filters($request)), $manager, 'users.manage',
+            customer: null, own: fn ($q) => $q->whereKey($manager->id))
+            ->with(['branch:id,code', 'department:id,name', 'roles:id,name,label']);
+        $customerCodes = collect($this->customerOptions(withTrashed: true))->pluck('code', 'id')->all();
+
+        return Excel::download(new UsersExport($query, $customerCodes), 'users-'.now()->format('Ymd-His').'.xlsx');
     }
 
     public function create(): Response
@@ -117,6 +119,42 @@ class UserController extends Controller
         }
 
         return redirect()->route('identity.users.index')->with('success', __('identity.users.updated'));
+    }
+
+    /** @return array{search: string, branch_id: int|null, department_id: int|null, role: string|null, status: string|null, sort: string, direction: string} */
+    private function filters(Request $request): array
+    {
+        return [
+            'search' => $request->string('search')->trim()->value(),
+            'branch_id' => $request->integer('branch_id') ?: null,
+            'department_id' => $request->integer('department_id') ?: null,
+            'role' => $request->string('role')->value() ?: null,
+            'status' => $request->string('status')->value() ?: null,
+            'sort' => in_array($request->input('sort'), self::SORTABLE, true) ? $request->input('sort') : 'name',
+            'direction' => $request->input('direction') === 'desc' ? 'desc' : 'asc',
+        ];
+    }
+
+    /**
+     * The users within the viewer's users.view (their branch and users of none, or only themself), as filtered and sorted.
+     *
+     * @return Builder<User>
+     */
+    private function filtered(User $viewer, array $filters): Builder
+    {
+        return DataScope::constrain(User::query(), $viewer, 'users.view', customer: null,
+            own: fn ($q) => $q->whereKey($viewer->id))
+            ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', "%{$filters['search']}%")
+                ->orWhere('email', 'like', "%{$filters['search']}%")
+                ->orWhere('employee_code', 'like', "%{$filters['search']}%")))
+            ->when($filters['branch_id'], fn ($q, $id) => $q->where('branch_id', $id))
+            ->when($filters['department_id'], fn ($q, $id) => $q->where('department_id', $id))
+            ->when($filters['role'], fn ($q, $role) => $q->role($role))
+            ->when($filters['status'] === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($filters['status'] === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->orderBy($filters['sort'], $filters['direction'])
+            ->orderBy('id');
     }
 
     private function formProps(?User $user): array

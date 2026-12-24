@@ -20,6 +20,7 @@ interface ImportResult {
 defineProps<{
     roles: { name: string; label: string }[];
     branches: { code: string; name: string }[];
+    departments: string[];
     customerRole: string;
     maxRows: number;
     result: ImportResult | null;
@@ -111,11 +112,14 @@ const roleLabel = (roles: { name: string; label: string }[], name: string) => ro
                     <li>{{ t('user_import.rule_required', { max: maxRows }) }}</li>
                     <li>{{ t('user_import.rule_password') }}</li>
                     <li>{{ t('user_import.rule_existing') }}</li>
+                    <li>{{ t('user_import.rule_export') }}</li>
+                    <li>{{ t('user_import.rule_main_email') }}</li>
+                    <li>{{ t('user_import.rule_optional') }}</li>
                     <li>{{ t('user_import.rule_customer', { role: roleLabel(roles, customerRole) }) }}</li>
                     <li>{{ t('user_import.rule_delete_file') }}</li>
                 </ul>
 
-                <div class="grid gap-4 pt-2 sm:grid-cols-2">
+                <div class="grid gap-4 pt-2 sm:grid-cols-3">
                     <div>
                         <h4 class="mb-1 font-medium">{{ t('user_import.roles') }}</h4>
                         <ul class="space-y-0.5">
@@ -132,6 +136,13 @@ const roleLabel = (roles: { name: string; label: string }[], name: string) => ro
                             </li>
                         </ul>
                         <p v-else class="text-muted-foreground">{{ t('user_import.no_branches') }}</p>
+                    </div>
+                    <div>
+                        <h4 class="mb-1 font-medium">{{ t('user_import.departments') }}</h4>
+                        <ul v-if="departments.length" class="space-y-0.5">
+                            <li v-for="department in departments" :key="department">{{ department }}</li>
+                        </ul>
+                        <p v-else class="text-muted-foreground">{{ t('user_import.no_departments') }}</p>
                     </div>
                 </div>
             </section>

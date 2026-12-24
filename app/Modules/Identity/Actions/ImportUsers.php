@@ -8,9 +8,12 @@ use App\Modules\Identity\Models\User;
 use App\Modules\Identity\Support\DataScope;
 use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
+use App\Modules\Platform\CrossTenant\LinkedAccounts;
 use App\Modules\Platform\CrossTenant\UniqueUserEmail;
 use App\Modules\Platform\Support\Modules;
 use App\Modules\Tenancy\Models\Branch;
+use App\Modules\Tenancy\Models\Department;
+use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
@@ -22,7 +25,7 @@ use Throwable;
  * Creates the company's first accounts (staff and customer accounts) from an Excel file, row by row.
  *
  * Runs right away and never stores the file, because it holds passwords. A row whose e-mail
- * already has an account (in any company) is skipped; a bad row is reported with its Excel row
+ * already has an account (in any company), or whose main account already has one here, is skipped; a bad row is reported with its Excel row
  * number. Either way the other rows are still imported.
  */
 class ImportUsers
@@ -30,13 +33,17 @@ class ImportUsers
     public const MAX_ROWS = 500;
 
     /** Columns of the sheet, in template order. */
-    public const COLUMNS = ['name', 'email', 'password', 'role', 'branch', 'customer', 'employee_code', 'position', 'phone'];
+    public const COLUMNS = ['name', 'email', 'main_email', 'password', 'role', 'branch', 'department', 'customer',
+        'employee_code', 'position', 'phone', 'service_lines', 'is_active'];
 
     /** @var array<string, string> lower(name) and lower(label) => role name */
     private array $roles = [];
 
     /** @var array<string, int> lower(code) and lower(name) => branch id */
     private array $branches = [];
+
+    /** @var array<string, int> lower(name) => department id */
+    private array $departments = [];
 
     /** @var array<string, int> lower(code) and lower(name) => customer id */
     private array $customers = [];
@@ -45,6 +52,8 @@ class ImportUsers
         private SaveUser $saveUser,
         private ListCustomers $listCustomers,
         private Modules $modules,
+        private LinkedAccounts $linkedAccounts,
+        private TenantContext $tenant,
     ) {}
 
     /**
@@ -79,7 +88,8 @@ class ImportUsers
             $values = [];
             foreach ($columns as $cell => $column) {
                 // Numbers (a phone, an employee code, a password of digits) are read as text.
-                $value = is_scalar($row[$cell] ?? null) ? trim((string) $row[$cell]) : '';
+                $value = $row[$cell] ?? null;
+                $value = is_bool($value) ? (string) (int) $value : (is_scalar($value) ? trim((string) $value) : '');
                 $values[$column] = $value === '' ? null : $value;
             }
 
@@ -130,6 +140,18 @@ class ImportUsers
         }
 
         $messages = [];
+        $loginUserId = null;
+        if (($values['main_email'] ?? null) !== null) {
+            $loginUserId = $this->linkedAccounts->linkableMain($values['main_email'], $this->tenant->id())?->id;
+            if ($loginUserId === null) {
+                $messages[] = __('identity.users.main_not_found');
+            } elseif (User::where('login_user_id', $loginUserId)->exists()) {
+                return ['skipped', [__('identity.imports.main_exists', ['email' => $values['main_email']])]];
+            } elseif (($values['customer'] ?? null) !== null) {
+                $messages[] = __('identity.users.main_not_for_customer');
+            }
+        }
+
         $role = $this->roles[mb_strtolower((string) $values['role'])] ?? null;
         if ($values['role'] !== null && $role === null) {
             $messages[] = __('identity.imports.unknown_role', ['value' => $values['role']]);
@@ -143,6 +165,34 @@ class ImportUsers
             } elseif ($onlyBranchId !== false && $branchId !== $onlyBranchId) {
                 $messages[] = __('identity.imports.branch_not_allowed', ['value' => $values['branch']]);
             }
+        }
+
+        $departmentId = null;
+        if (($values['department'] ?? null) !== null) {
+            $departmentId = $this->departments[mb_strtolower($values['department'])] ?? null;
+            if ($departmentId === null) {
+                $messages[] = __('identity.imports.unknown_department', ['value' => $values['department']]);
+            } elseif (($values['customer'] ?? null) !== null) {
+                $messages[] = __('identity.imports.department_not_for_customer');
+            }
+        }
+
+        $serviceLines = [];
+        foreach (preg_split('/[,;\n]+/u', (string) ($values['service_lines'] ?? '')) as $value) {
+            if (($value = trim($value)) === '') {
+                continue;
+            }
+            $line = self::serviceLine($value);
+            if ($line === null) {
+                $messages[] = __('identity.imports.unknown_service_line', ['value' => $value]);
+            } else {
+                $serviceLines[] = $line;
+            }
+        }
+
+        $isActive = self::activeState($values['is_active'] ?? null);
+        if ($isActive === null) {
+            $messages[] = __('identity.imports.unknown_status', ['value' => $values['is_active']]);
         }
 
         $customerId = null;
@@ -173,7 +223,8 @@ class ImportUsers
         $validator = Validator::make($data, [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => ['required', 'string', Password::defaults()],
+            // A row linked to a main account never logs in itself, so it needs no password of its own.
+            'password' => [($values['main_email'] ?? null) !== null ? 'nullable' : 'required', 'string', Password::defaults()],
             'role' => ['required'],
             'employee_code' => ['nullable', 'string', 'max:50'],
             'position' => ['nullable', 'string', 'max:255'],
@@ -188,12 +239,36 @@ class ImportUsers
         $this->saveUser->handle(null, [
             ...$data,
             'branch_id' => $branchId,
+            'department_id' => $departmentId,
             'customer_id' => $customerId,
-            'service_lines' => [],
-            'is_active' => true,
+            'service_lines' => array_values(array_unique($serviceLines)),
+            'is_active' => $isActive,
+            'login_user_id' => $loginUserId,
         ]);
 
         return ['created', []];
+    }
+
+    /** A service line by its key or its label. */
+    private static function serviceLine(string $value): ?string
+    {
+        foreach (User::SERVICE_LINES as $line) {
+            if (in_array(mb_strtolower($value), [$line, mb_strtolower(__("ui.service_lines.{$line}"))], true)) {
+                return $line;
+            }
+        }
+
+        return null;
+    }
+
+    /** The status column: empty = active, null = not a status. */
+    private static function activeState(?string $value): ?bool
+    {
+        return match (mb_strtolower((string) $value)) {
+            '', '1', 'true', 'yes', 'active', mb_strtolower(__('ui.common.active')) => true,
+            '0', 'false', 'no', 'inactive', mb_strtolower(__('ui.common.inactive')) => false,
+            default => null,
+        };
     }
 
     private function loadLookups(User $importer): void
@@ -209,6 +284,10 @@ class ImportUsers
         foreach (Branch::get(['id', 'code', 'name']) as $branch) {
             $this->branches[mb_strtolower($branch->name)] = $branch->id;
             $this->branches[mb_strtolower($branch->code)] = $branch->id; // a code wins over a name
+        }
+
+        foreach (Department::get(['id', 'name']) as $department) {
+            $this->departments[mb_strtolower($department->name)] = $department->id;
         }
 
         if ($this->modules->enabled('contract')) {

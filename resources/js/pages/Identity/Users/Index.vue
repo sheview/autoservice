@@ -9,6 +9,7 @@ import { t } from '@/lib/i18n';
 import type { BreadcrumbItem, Paginated, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp } from 'lucide-vue-next';
+import { computed } from 'vue';
 
 interface UserRow {
     id: number;
@@ -54,6 +55,12 @@ const sortBy = (column: string) => {
     filters.sort = column;
 };
 
+// Export what is on screen: the same search, filters and sort, without the page number.
+const exportUrl = computed(() => {
+    const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== null && value !== ''));
+    return route('identity.users.export', query);
+});
+
 const columns = [
     { key: 'name', sortable: true },
     { key: 'email', sortable: true },
@@ -74,6 +81,9 @@ const selectClass = 'h-9 rounded-md border border-input bg-transparent px-3 text
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <Heading :title="t('users.title')" :description="t('users.description')" />
                 <div v-if="can.create" class="flex flex-wrap gap-2">
+                    <Button variant="outline" as-child>
+                        <a :href="exportUrl">{{ t('users.export') }}</a>
+                    </Button>
                     <Button variant="outline" as-child>
                         <Link :href="route('identity.users.import')">{{ t('users.import') }}</Link>
                     </Button>

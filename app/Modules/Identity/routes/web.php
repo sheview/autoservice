@@ -36,6 +36,7 @@ Route::middleware(['auth', 'verified'])->name('identity.')->group(function () {
     Route::get('users/import', [UserImportController::class, 'create'])->name('users.import');
     Route::post('users/import', [UserImportController::class, 'store'])->name('users.import.store');
     Route::get('users/import/template', [UserImportController::class, 'template'])->name('users.import.template');
+    Route::get('users/export', [UserController::class, 'export'])->name('users.export');
     Route::resource('users', UserController::class)->except(['show', 'destroy']);
     Route::get('account-requests', [AccountRequestController::class, 'index'])->name('account-requests.index');
     Route::put('account-requests/settings', [AccountRequestController::class, 'settings'])->name('account-requests.settings');

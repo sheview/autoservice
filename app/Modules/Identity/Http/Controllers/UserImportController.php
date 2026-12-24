@@ -12,6 +12,7 @@ use App\Modules\Identity\Support\DataScope;
 use App\Modules\Identity\Support\GrantableRoles;
 use App\Modules\Identity\Support\PermissionCatalog;
 use App\Modules\Tenancy\Models\Branch;
+use App\Modules\Tenancy\Models\Department;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -38,6 +39,7 @@ class UserImportController extends Controller
             'branches' => Branch::orderBy('code')
                 ->when($ownBranchOnly, fn ($q) => $q->whereKey($user->branch_id))
                 ->get(['code', 'name'])->toArray(),
+            'departments' => Department::orderBy('name')->pluck('name')->all(),
             'customerRole' => PermissionCatalog::CUSTOMER_ROLE,
             'maxRows' => ImportUsers::MAX_ROWS,
             'result' => $request->session()->get('importResult'),
