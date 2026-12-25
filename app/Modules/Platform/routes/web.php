@@ -2,6 +2,7 @@
 
 use App\Modules\Platform\Http\Controllers\ActivityLogController;
 use App\Modules\Platform\Http\Controllers\AlertSettingsController;
+use App\Modules\Platform\Http\Controllers\AppVersionController;
 use App\Modules\Platform\Http\Controllers\BackupController;
 use App\Modules\Platform\Http\Controllers\CompanyShareController;
 use App\Modules\Platform\Http\Controllers\DashboardController;
@@ -15,6 +16,9 @@ use App\Modules\Platform\Http\Controllers\TenantController;
 use App\Modules\Platform\Http\Controllers\TenantModuleController;
 use App\Modules\Platform\Http\Controllers\TenantShareController;
 use Illuminate\Support\Facades\Route;
+
+// Asked every few minutes by open pages. No session: asking must not keep a sign-in from timing out.
+Route::get('app-version', AppVersionController::class)->withoutMiddleware('web')->name('platform.app-version');
 
 // The home page of every signed-in user.
 Route::get('dashboard', DashboardController::class)->middleware(['auth', 'verified'])->name('dashboard');

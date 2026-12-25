@@ -5,9 +5,11 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import VersionBanner from './components/VersionBanner.vue';
 import { initializeTheme } from './composables/useAppearance';
 import { installCsrfHeader } from './lib/csrfHeader';
 import { installNativeValidity } from './lib/nativeValidity';
+import { installSearchableSelect } from './lib/searchableSelect';
 import { installUploadNotice } from './lib/uploadNotice';
 
 // Extra env variables for Vite (import.meta.glob etc. come from vite/client).
@@ -25,7 +27,7 @@ createInertiaApp({
     setup({ el, App, props, plugin }) {
         installCsrfHeader(props.initialPage.props.csrf_token);
 
-        createApp({ render: () => h(App, props) })
+        createApp({ render: () => [h(VersionBanner, { loaded: props.initialPage.version }), h(App, props)] })
             .use(plugin)
             .use(ZiggyVue)
             .mount(el);
@@ -40,6 +42,9 @@ installUploadNotice();
 
 // The browser's "Please fill out this field." popups in Thai.
 installNativeValidity();
+
+// Every dropdown opens with a search box.
+installSearchableSelect();
 
 // This will set light / dark mode on page load...
 initializeTheme();

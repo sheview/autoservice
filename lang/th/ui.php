@@ -40,6 +40,12 @@ return [
         ],
     ],
 
+    // The strip on top when the system was updated while the page was open.
+    'app_update' => [
+        'message' => 'มีระบบเวอร์ชันใหม่ กรุณารีเฟรชเพื่ออัปเดต',
+        'reload' => 'อัปเดตระบบ',
+    ],
+
     'nav' => [
         'dashboard' => 'หน้าหลัก',
         'tickets' => 'ใบงาน (Ticket)',
